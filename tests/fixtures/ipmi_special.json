@@ -30,8 +30,8 @@
     "enabled": true,
     "interval": "30s",
     "timeout": "2s",
-    "server_user_id": "IPMI_USER",
-    "server_password": "Pa,ss&w\"o'rd\\IP$x",
+    "server_user_id": "IPMI_USER(m)@lab",
+    "server_password": "Pa,&w\"o'\\IP$x@:()",
     "server_protocol": "lanplus",
     "server_ip": "192.0.2.10"
   },

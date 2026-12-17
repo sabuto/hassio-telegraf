@@ -39,7 +39,7 @@ in_image() {
   "${DOCKER[@]}" run --rm \
     -e TEST_LABEL='server "one"' \
     -v "${fixture}:/data/options.json:ro" \
-    -v "${HERE}/share:/share:ro" \
+    -v "${HERE}/share:/share:ro" --workdir /share \
     --entrypoint /bin/bash "${IMAGE}" -c "$@"
 }
 
@@ -116,6 +116,32 @@ for fixture in "${HERE}"/fixtures/*.json; do
   fi
 done
 
+# Vary one IPMI field at a time so a different invalid field cannot mask a failure.
+while read -r field value; do
+  # shellcheck disable=SC2016 # $1 and $2 belong to bash in the container.
+  if in_image "${HERE}/fixtures/ipmi_special.json" '
+      jq ".ipmi_sensor.$1 = $2" /data/options.json >/tmp/options.json &&
+      TELEGRAF_OPTIONS=/tmp/options.json render-telegraf-config' \
+      bash "${field}" "${value}" >"${WORK}/ipmi.log" 2>&1; then
+    fail "ipmi_sensor.${field}: accepted ${value}"
+  elif grep -qF "ipmi_sensor.${field}" "${WORK}/ipmi.log"; then
+    pass "ipmi_sensor.${field}: refused ${value}"
+  else
+    fail "ipmi_sensor.${field}: wrong error for ${value}"; cat "${WORK}/ipmi.log"
+  fi
+done <<'EOF'
+server_protocol "l@an"
+server_protocol "l(an"
+server_protocol "l)an"
+server_protocol ""
+server_ip "h@ost"
+server_ip "h)ost"
+server_user_id "a\u0000b"
+server_password "a\u0000b"
+server_protocol "a\u0000b"
+server_ip "a\u0000b"
+EOF
+
 # Thermal zones: one [[inputs.file]] per zone that has a temp file.
 mkdir -p "${WORK}/thermal/thermal_zone0" "${WORK}/thermal/thermal_zone1" "${WORK}/thermal/cooling_device0"
 echo 42000 >"${WORK}/thermal/thermal_zone0/temp"
@@ -167,7 +193,7 @@ boot() {
     -v "$1:/data/options.json:ro" "${IMAGE}"
 }
 
-cid="$(boot "${HERE}/fixtures/prometheus.json")"
+cid="$(boot "${HERE}/fixtures/prometheus_relative.json")"
 sleep 10
 "${DOCKER[@]}" exec "${cid}" sha256sum /etc/telegraf/telegraf.conf >"${WORK}/boot1"
 "${DOCKER[@]}" restart -t 20 "${cid}" >/dev/null
@@ -193,7 +219,7 @@ starts="$(grep -c 'Starting Telegraf\.\.\.' "${WORK}/boot.log" || true)"
 check "s6 boot: config identical after container restart ($(cut -c1-12 "${WORK}/boot1"))" \
   cmp -s "${WORK}/boot1" "${WORK}/boot2"
 check "s6 boot: telegraf running after restart" test "${running}" = yes
-check "s6 boot: Prometheus endpoint on :9273 serves metrics" test "${metrics}" = yes
+check "s6 boot: metrics_path=metrics serves metrics at :9273/metrics" test "${metrics}" = yes
 check "s6 boot: service started once per boot (${starts} starts in 2 boots)" test "${starts}" -eq 2
 check "s6 boot: clean stop exits 0 (got ${exit_code})" test "${exit_code}" = 0
 ((failures)) && cat "${WORK}/boot.log"

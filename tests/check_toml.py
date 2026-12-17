@@ -27,7 +27,7 @@ def main() -> int:
             errors.append(f"{label}: got {got!r}, want {want!r}")
 
     if opts["custom_conf"]["enabled"]:
-        # The fixture's location is under /share, mounted from tests/share.
+        # /share is also the working directory for relative paths.
         location = opts["custom_conf"]["location"]
         source = Path(__file__).parent / "share" / Path(location).name
         if Path(sys.argv[2]).read_bytes() != source.read_bytes():
@@ -87,7 +87,8 @@ def main() -> int:
     if prom["enabled"]:
         got = outputs["prometheus_client"][0]
         expect("prometheus.listen", got["listen"], ":9273")
-        expect("prometheus.path", got["path"], tele(prom["metrics_path"]))
+        path = prom["metrics_path"]
+        expect("prometheus.path", got["path"], tele(path if not path or path.startswith("/") else "/" + path))
 
     for e in errors:
         print("FAIL", e)
