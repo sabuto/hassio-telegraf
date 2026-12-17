@@ -2,8 +2,11 @@
 
 ## 2.0.0
 
-Upgrades in place from 1.x: same slug, options, port and image names. The
-behaviour changes below are what you may notice afterwards.
+Upgrades in place from 1.x: same slug, options, port and image names.
+**Action needed only if** a `custom_conf` writes files under `/addons`,
+`/config`, `/ssl` or `/backup`: those are now read-only, so write to
+`/share` instead. The behaviour changes below are what you may notice
+afterwards.
 
 ### Fixed
 

@@ -151,7 +151,11 @@ other features work with protection mode on.
   home-assistant/builder actions), which need **Docker Engine 23 or newer**
   to pull. In practice the floor is therefore Home Assistant OS 10 /
   Supervisor 2023.04 (or a Supervised install with Docker 23+).
-- **Upgrading from 1.x:** in place, with no changes needed. The slug
+- **Upgrading from 1.x:** in place; no option changes are needed. One
+  exception: `/addons`, `/config`, `/ssl` and `/backup` are now mounted
+  read-only. If a `custom_conf` writes files there (for example
+  `outputs.file` to `/config/metrics.log`), point it at `/share` instead.
+  The slug
   (`hassio_telegraf`), every option and the Prometheus port (`9273`) are
   unchanged, and images are still published as
   `sabuto/{arch}-hassio-telegraf`.

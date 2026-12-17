@@ -8,6 +8,7 @@ into "$", so the expected decoded value is the option with "$" doubled.
 import json
 import sys
 import tomllib
+from pathlib import Path
 
 
 def tele(value: str) -> str:
@@ -26,7 +27,13 @@ def main() -> int:
             errors.append(f"{label}: got {got!r}, want {want!r}")
 
     if opts["custom_conf"]["enabled"]:
-        print("custom_conf: skipping option round-trip")
+        # The fixture's location is under /share, mounted from tests/share.
+        location = opts["custom_conf"]["location"]
+        source = Path(__file__).parent / "share" / Path(location).name
+        if Path(sys.argv[2]).read_bytes() != source.read_bytes():
+            print(f"custom_conf: rendered file differs from {location}")
+            return 1
+        print(f"custom_conf: rendered file is {location} verbatim")
         return 0
 
     expect("agent.hostname", conf["agent"]["hostname"], tele(opts["hostname"]))

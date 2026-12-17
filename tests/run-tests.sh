@@ -92,11 +92,19 @@ for fixture in "${HERE}"/fixtures/*.json; do
 
   # One gather cycle. A config problem stops Telegraf before "Starting
   # Telegraf"; plugin errors after that are runtime (no hardware/servers here).
+  rc=0
   in_image "${fixture}" \
     'render-telegraf-config 2>/dev/null && timeout 60 telegraf --config /etc/telegraf/telegraf.conf --test --test-wait 0' \
-    >"${out}/test.out" 2>"${out}/test.err" || true
-  if grep -q "Starting Telegraf" "${out}/test.err"; then
-    metrics="$(grep -c '^> ' "${out}/test.out" || true)"
+    >"${out}/test.out" 2>"${out}/test.err" || rc=$?
+  metrics="$(grep -c '^> ' "${out}/test.out" || true)"
+  # 124/137: timeout killed a hung collection. Plugin errors exit 1 (allowed).
+  if ((rc == 124 || rc == 137 || rc > 128)); then
+    fail "${name}: telegraf --test hung or was killed (exit ${rc})"
+    cat "${out}/test.err"
+  elif ((metrics == 0)); then
+    fail "${name}: telegraf --test produced no metrics"
+    cat "${out}/test.err"
+  elif grep -q "Starting Telegraf" "${out}/test.err"; then
     runtime="$(grep -E ' E! ' "${out}/test.err" | sed -E 's/^[^ ]+ E! //' | sort -u | tr '\n' ';' || true)"
     pass "${name}: telegraf --test loaded config, ${metrics} metrics${runtime:+; runtime errors: ${runtime}}"
   else
@@ -209,14 +217,23 @@ check "s6 failure: no restart loop (${starts} start)" test "${starts}" -eq 1
 
 # A signal-killed Telegraf (e.g. OOM) is restarted in place by s6.
 cid="$(boot "${HERE}/fixtures/prometheus.json")"
-sleep 10
-pid1="$("${DOCKER[@]}" exec "${cid}" pgrep -x telegraf || true)"
-"${DOCKER[@]}" exec "${cid}" pkill -KILL -x telegraf || true
-sleep 5
-pid2="$("${DOCKER[@]}" exec "${cid}" pgrep -x telegraf || true)"
+pid1=""
+for _ in $(seq 30); do
+  pid1="$("${DOCKER[@]}" exec "${cid}" pgrep -x telegraf || true)"
+  [[ -n "${pid1}" ]] && break
+  sleep 1
+done
+killed=no
+[[ -n "${pid1}" ]] && "${DOCKER[@]}" exec "${cid}" kill -KILL "${pid1}" && killed=yes
+pid2=""
+for _ in $(seq 30); do
+  pid2="$("${DOCKER[@]}" exec "${cid}" pgrep -x telegraf || true)"
+  [[ -n "${pid2}" && "${pid2}" != "${pid1}" ]] && break
+  sleep 1
+done
 "${DOCKER[@]}" rm -f "${cid}" >/dev/null
-check "s6 restart: SIGKILLed telegraf is restarted (pid ${pid1} -> ${pid2:-none})" \
-  test -n "${pid2}" -a "${pid1}" != "${pid2}"
+check "s6 restart: SIGKILLed telegraf is restarted (pid ${pid1:-none} -> ${pid2:-none})" \
+  test "${killed}" = yes -a -n "${pid2}" -a "${pid1}" != "${pid2}"
 
 echo
 if ((failures)); then
