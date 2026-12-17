@@ -158,6 +158,19 @@ check "thermal: thermal_zone0 reported as 42000" grep -q '^> thermal_zone0,.*val
 check "thermal: thermal_zone1 reported as 51000" grep -q '^> thermal_zone1,.*value=51000i' "${WORK}/thermal.out"
 check "disk: reports the /data mount" grep -q '^> disk,.*path=/data ' "${WORK}/thermal.out"
 
+# A 1.x metrics_path with characters Go's router treats as syntax (space,
+# braces, percent) is still served at that literal path, as Telegraf 1.26 did.
+# shellcheck disable=SC2016 # $1 belongs to bash in the container.
+served="$(in_image "${HERE}/fixtures/prometheus_special.json" '
+    render-telegraf-config 2>/dev/null || exit 1
+    telegraf --config /etc/telegraf/telegraf.conf >/dev/null 2>&1 &
+    for _ in $(seq 30); do
+      curl -fsS "http://127.0.0.1:9273$1" 2>/dev/null | grep -m1 "^mem_" && exit 0
+      sleep 1
+    done
+    exit 1' bash '/metrics%20page%7Bx%7D%25' || true)"
+check "prometheus: metrics_path \"metrics page{x}%\" serves metrics at that literal path" test -n "${served}"
+
 # Boot the real s6-overlay init next to a mock Supervisor API, restart the same
 # container, and compare the rendered configs.
 readonly MOCK_IMAGE="${MOCK_IMAGE:-python:3.13-alpine}"

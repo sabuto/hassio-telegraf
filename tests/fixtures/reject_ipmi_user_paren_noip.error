@@ -1,0 +1,1 @@
+ipmi_sensor.server_user_id must not start with "("
