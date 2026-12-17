@@ -1,0 +1,97 @@
+name: Lint
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run ShellCheck on every tracked shell script
+        run: |
+          # Every tracked file with a sh/bash/bashio shebang, wherever it lives
+          # (s6 run/finish scripts have no extension).
+          mapfile -t scripts < <(git ls-files -z \
+            | xargs -0 grep -lIE '^#!.*[/ ](bash|sh|bashio)( |$)' | sort)
+          printf 'Checking:\n'
+          printf '  %s\n' "${scripts[@]}"
+          shellcheck "${scripts[@]}"
+
+  hadolint:
+    name: Hadolint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Hadolint
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: telegraf/Dockerfile
+
+  addon-linter:
+    name: App linter
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Home Assistant App Lint
+        uses: frenck/action-addon-linter@v2.21
+        with:
+          path: ./telegraf
+
+  supervisor-schema:
+    # Validates config.yaml, translations and option fixtures with the real
+    # Supervisor code of the oldest release we support and a current one.
+    name: Supervisor ${{ matrix.supervisor }} schema
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - supervisor: "2023.01.1"
+            python: "3.10"
+          - supervisor: "2026.12.0"
+            python: "3.14"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Fetch Supervisor ${{ matrix.supervisor }}
+        env:
+          SUPERVISOR: ${{ matrix.supervisor }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/supervisor"
+          curl -fsSL "https://codeload.github.com/home-assistant/supervisor/tar.gz/refs/tags/${SUPERVISOR}" \
+            | tar -xz -C "${RUNNER_TEMP}/supervisor" --strip-components=1
+          pip install -r "${RUNNER_TEMP}/supervisor/requirements.txt" pyyaml
+
+      - name: Validate with the Supervisor's own schemas
+        run: PYTHONPATH="${RUNNER_TEMP}/supervisor" python tests/check_supervisor_schema.py .

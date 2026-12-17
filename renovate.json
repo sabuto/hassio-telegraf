@@ -1,5 +1,42 @@
 {
-  "extends": [
-    "config:base"
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions pinned with a '# renovate:' comment above an ARG in Dockerfiles (Telegraf)",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s+ARG [A-Z0-9_]+=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Bump the 64-bit hassio-addons debian-base images together",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "ghcr.io/hassio-addons/debian-base/amd64",
+        "ghcr.io/hassio-addons/debian-base/aarch64"
+      ],
+      "groupName": "hassio-addons debian-base (64-bit)"
+    },
+    {
+      "description": "debian-base 8.1.4 is the last release with 32-bit images; there is nothing newer to move to",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "ghcr.io/hassio-addons/debian-base/armhf",
+        "ghcr.io/hassio-addons/debian-base/armv7",
+        "ghcr.io/hassio-addons/debian-base/i386"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Telegraf releases",
+      "matchPackageNames": ["influxdata/telegraf"],
+      "groupName": "Telegraf",
+      "labels": ["telegraf"]
+    }
   ]
 }

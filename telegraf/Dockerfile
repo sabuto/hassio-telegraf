@@ -18,7 +18,7 @@ FROM base-${BUILD_ARCH}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# renovate: datasource=github-releases depName=influxdata/telegraf extractVersion=^v(?<version>.+)$
+# renovate: datasource=github-releases depName=influxdata/telegraf
 ARG TELEGRAF_VERSION=1.41.0
 
 # InfluxData's package signing key (primary 24C975CBA61A024EE1B631787C3D57159FC2F927).

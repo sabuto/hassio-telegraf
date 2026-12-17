@@ -1,0 +1,291 @@
+name: Builder
+
+# Pull requests and pushes build and test every architecture without pushing.
+# Publishing a GitHub release whose tag equals config.yaml's version pushes
+# the per-arch images to Docker Hub under the name Supervisors already pull
+# (sabuto/{arch}-hassio-telegraf), adds a multi-arch manifest
+# (sabuto/hassio-telegraf) and then syncs the app metadata to
+# sabuto/hassio-repo.
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: telegraf
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-24.04
+    outputs:
+      architectures: ${{ steps.info.outputs.architectures }}
+      description: ${{ steps.info.outputs.description }}
+      image_name: ${{ steps.info.outputs.image_name }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      name: ${{ steps.info.outputs.name }}
+      publish: ${{ steps.info.outputs.publish }}
+      registry_prefix: ${{ steps.info.outputs.registry_prefix }}
+      url: ${{ steps.info.outputs.url }}
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read app configuration
+        id: info
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          config="${APP_DIR}/config.yaml"
+          version="$(yq '.version' "${config}")"
+          image="$(yq '.image' "${config}")"
+          per_arch="${image##*/}"
+          if [[ "${per_arch}" != "{arch}-"* ]]; then
+            echo "::error::image must look like <prefix>/{arch}-<name>, got ${image}"
+            exit 1
+          fi
+          {
+            echo "version=${version}"
+            echo "name=$(yq '.name' "${config}")"
+            echo "description=$(yq '.description' "${config}")"
+            echo "url=$(yq '.url' "${config}")"
+            echo "registry_prefix=${image%/*}"
+            echo "image_name=${per_arch#\{arch\}-}"
+            echo "architectures=$(yq -o=json -I=0 '.arch' "${config}")"
+            echo "architectures64=$(yq -o=json -I=0 \
+              '[.arch[] | select(. == "amd64" or . == "aarch64")]' "${config}")"
+          } >> "$GITHUB_OUTPUT"
+
+          publish=false
+          if [[ "${EVENT}" == "release" ]]; then
+            if [[ "${TAG}" != "${version}" && "${TAG}" != "v${version}" ]]; then
+              echo "::error::Release tag ${TAG} does not match config.yaml version ${version}"
+              exit 1
+            fi
+            publish=true
+          fi
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare 64-bit build matrix
+        id: matrix64
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@2026.09.0
+        with:
+          architectures: ${{ steps.info.outputs.architectures64 }}
+          image-name: ${{ steps.info.outputs.image_name }}
+          registry-prefix: ${{ steps.info.outputs.registry_prefix }}
+
+      # prepare-multi-arch-matrix only accepts amd64/aarch64. The deprecated
+      # 32-bit architectures are still listed in config.yaml, so build them
+      # under QEMU on x86 with the same image naming.
+      - name: Add 32-bit architectures
+        id: matrix
+        env:
+          ARCHITECTURES: ${{ steps.info.outputs.architectures }}
+          IMAGE_NAME: ${{ steps.info.outputs.image_name }}
+          MATRIX64: ${{ steps.matrix64.outputs.matrix }}
+          REGISTRY_PREFIX: ${{ steps.info.outputs.registry_prefix }}
+        run: |
+          matrix="$(jq -c \
+            --argjson archs "${ARCHITECTURES}" \
+            --arg prefix "${REGISTRY_PREFIX}" \
+            --arg name "${IMAGE_NAME}" '
+            {armhf: "linux/arm/v6", armv7: "linux/arm/v7", i386: "linux/386"} as $platforms
+            | .include |= map(. + {platform: ""})
+            | .include += [
+                $archs[]
+                | select($platforms[.] != null)
+                | {arch: ., os: "ubuntu-24.04", platform: $platforms[.],
+                   image: "\($prefix)/\(.)-\($name)"}
+              ]' <<< "${MATRIX64}")"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          jq . <<< "${matrix}"
+
+  test:
+    # Boots each image with mocked options (tests/run-tests.sh). i386 runs
+    # natively on x86; armhf/armv7 are only built, not tested, in CI.
+    name: Test ${{ matrix.arch }} image
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+            platform: ""
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+            platform: ""
+          - arch: i386
+            os: ubuntu-24.04
+            platform: linux/386
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Target ${{ matrix.platform }}
+        if: matrix.platform != ''
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: echo "DOCKER_DEFAULT_PLATFORM=${PLATFORM}" >> "$GITHUB_ENV"
+
+      - name: Build image
+        uses: home-assistant/builder/actions/build-image@2026.09.0
+        with:
+          arch: ${{ matrix.arch }}
+          context: ./${{ env.APP_DIR }}
+          image: test/${{ matrix.arch }}-${{ needs.prepare.outputs.image_name }}
+          image-tags: test
+          version: ${{ needs.prepare.outputs.version }}
+          container-registry-password: unused
+          cosign: "false"
+          load: "true"
+          push: "false"
+
+      - name: Run add-on tests
+        env:
+          IMAGE: test/${{ matrix.arch }}-${{ needs.prepare.outputs.image_name }}:test
+        run: tests/run-tests.sh "${IMAGE}"
+
+  build:
+    name: Build ${{ matrix.arch }} image
+    needs:
+      - prepare
+      - test
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up QEMU
+        if: matrix.platform != ''
+        uses: docker/setup-qemu-action@v4.4.0
+
+      # build-image has no platform input; buildx honours this variable.
+      - name: Target ${{ matrix.platform }}
+        if: matrix.platform != ''
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: echo "DOCKER_DEFAULT_PLATFORM=${PLATFORM}" >> "$GITHUB_ENV"
+
+      - name: Build image
+        uses: home-assistant/builder/actions/build-image@2026.09.0
+        with:
+          arch: ${{ matrix.arch }}
+          context: ./${{ env.APP_DIR }}
+          image: ${{ matrix.image }}
+          image-tags: |
+            ${{ needs.prepare.outputs.version }}
+            latest
+          labels: |
+            io.hass.type=addon
+            io.hass.name=${{ needs.prepare.outputs.name }}
+            io.hass.description=${{ needs.prepare.outputs.description }}
+            io.hass.url=${{ needs.prepare.outputs.url }}
+          version: ${{ needs.prepare.outputs.version }}
+          container-registry: docker.io
+          container-registry-username: sabuto
+          container-registry-password: ${{ secrets.DOCKER_PASSWORD }}
+          push: ${{ needs.prepare.outputs.publish == 'true' }}
+
+  manifest:
+    name: Publish multi-arch manifest
+    needs:
+      - prepare
+      - build
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - name: Publish multi-arch manifest
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@2026.09.0
+        with:
+          architectures: ${{ needs.prepare.outputs.architectures }}
+          container-registry: docker.io
+          container-registry-username: sabuto
+          container-registry-password: ${{ secrets.DOCKER_PASSWORD }}
+          image-name: ${{ needs.prepare.outputs.image_name }}
+          image-tags: |
+            ${{ needs.prepare.outputs.version }}
+            latest
+          registry-prefix: ${{ needs.prepare.outputs.registry_prefix }}
+
+  sync-hassio-repo:
+    # Only needs the per-arch images: Supervisors pull those, not the manifest.
+    name: Sync app metadata to sabuto/hassio-repo
+    needs:
+      - prepare
+      - build
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: main
+
+      - name: Check out sabuto/hassio-repo
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: secondary
+          repository: sabuto/hassio-repo
+
+      - name: Copy app metadata
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          src="main/${APP_DIR}"
+          dest="secondary/telegraf"
+          mkdir -p "${dest}/translations"
+          cp -v "${src}/config.yaml" "${src}/DOCS.md" "${src}/CHANGELOG.md" \
+            "${src}/README.md" "${dest}/"
+          cp -v "${src}/translations/en.yaml" "${dest}/translations/en.yaml"
+          # The Supervisor reads whichever config.* it finds first, so the
+          # old config.json must go in the same commit that adds config.yaml.
+          git -C secondary rm -q --ignore-unmatch \
+            telegraf/config.json telegraf/config.yml
+          git -C secondary config --local user.email "robe_dunne@hotmail.com"
+          git -C secondary config --local user.name "sabuto"
+          git -C secondary add -A telegraf
+          if git -C secondary diff --cached --quiet; then
+            echo "Nothing to sync"
+          else
+            git -C secondary commit -m "Update Telegraf to ${VERSION}"
+          fi
+
+      - name: Push to sabuto/hassio-repo
+        uses: ad-m/github-push-action@v1.3.0
+        with:
+          github_token: ${{ secrets.GITHUB_PSA }}
+          repository: sabuto/hassio-repo
+          branch: master
+          directory: secondary

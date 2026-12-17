@@ -22,8 +22,10 @@ hassio_api: true
 docker_api: true
 host_network: true
 full_access: true
+# SYS_ADMIN: NVMe S.M.A.R.T. (admin passthrough); SYS_RAWIO: SATA/SCSI
+# S.M.A.R.T. (ATA passthrough). NET_RAW is deliberately absent: no built-in
+# option needs it and Supervisors before 2023.06 reject it (see DOCS.md).
 privileged:
-  - NET_RAW
   - SYS_ADMIN
   - SYS_RAWIO
 map:

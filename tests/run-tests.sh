@@ -164,7 +164,7 @@ running=no
 metrics=no
 for _ in $(seq 30); do
   if "${DOCKER[@]}" exec "${cid}" curl -fsS http://127.0.0.1:9273/metrics 2>/dev/null \
-    | grep -q '^cpu_usage_idle'; then
+    | grep '^cpu_usage_idle' >/dev/null; then # not -q: SIGPIPE + pipefail
     metrics=yes
     break
   fi
