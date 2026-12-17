@@ -21,7 +21,8 @@ afterwards.
 - A `custom_conf.location` that starts with `-` works. A NUL byte in the
   path stops startup so the add-on cannot load a different file.
 - Prometheus still serves `metrics_path: metrics` or an empty path at
-  `/metrics`, as in 1.x. Telegraf reserves `/` for its index page.
+  `/metrics`, as in 1.x, and paths with spaces, braces or `%` are still
+  served literally. Telegraf reserves `/` for its index page.
 - `armhf` images are published again (1.0.0 had none, so installs on armhf
   failed).
 - When Telegraf exits with an error, the add-on now stops (s6-overlay v3).

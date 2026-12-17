@@ -88,7 +88,11 @@ def main() -> int:
         got = outputs["prometheus_client"][0]
         expect("prometheus.listen", got["listen"], ":9273")
         path = prom["metrics_path"]
-        expect("prometheus.path", got["path"], tele(path if not path or path.startswith("/") else "/" + path))
+        if path and not path.startswith("/"):
+            path = "/" + path
+        for raw, esc in (("%", "%25"), (" ", "%20"), ("\t", "%09"), ("\n", "%0A"), ("{", "%7B"), ("}", "%7D")):
+            path = path.replace(raw, esc)
+        expect("prometheus.path", got["path"], tele(path))
 
     for e in errors:
         print("FAIL", e)
