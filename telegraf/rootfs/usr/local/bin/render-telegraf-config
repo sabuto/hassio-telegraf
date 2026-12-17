@@ -259,8 +259,6 @@ reject_unrepresentable() {
         "server_user_id must not contain \":\" (Telegraf would split it into the password)."
       elif (.server_user_id | startswith("(")) and .server_ip != "" then
         "server_user_id must not start with \"(\" (Telegraf would drop the host)."
-      elif .server_protocol == "" then
-        "server_protocol must not be empty (Telegraf would use lan)."
       elif .server_protocol | test("[@()]") then
         "server_protocol must not contain \"@\", \"(\" or \")\". Telegraf uses these to split the server address."
       elif .server_ip | test("[@)]") then

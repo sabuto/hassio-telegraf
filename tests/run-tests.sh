@@ -133,7 +133,6 @@ done <<'EOF'
 server_protocol "l@an"
 server_protocol "l(an"
 server_protocol "l)an"
-server_protocol ""
 server_ip "h@ost"
 server_ip "h)ost"
 server_user_id "a\u0000b"

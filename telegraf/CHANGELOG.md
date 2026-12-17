@@ -47,8 +47,8 @@ afterwards.
   underscores. Telegraf accepts `@{café:key}` literally.
 - With IPMI enabled, the add-on reports which option Telegraf cannot pass
   to `ipmitool`. A colon ends the username early, and a leading
-  `(` drops the host. The protocol must be nonempty and cannot contain
-  `@`, `(` or `)`. The host cannot contain `@` or `)`. None of the four
+  `(` drops the host. The protocol cannot contain `@`, `(` or `)`
+  (empty still means `lan`). The host cannot contain `@` or `)`. None of the four
   server fields can contain a NUL byte.
 - Protection mode only has to be off when `docker` or `smart_monitor` is
   enabled (1.x always required it).
