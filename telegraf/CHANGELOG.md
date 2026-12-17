@@ -18,6 +18,10 @@ afterwards.
   substitution of `IP`/`PASSWORD` corrupted unrelated text.
 - `custom_conf` no longer overwrites the shipped configuration. Turning it
   off now really returns to the generated configuration.
+- A `custom_conf.location` that starts with `-` works. A NUL byte in the
+  path stops startup so the add-on cannot load a different file.
+- Prometheus still serves `metrics_path: metrics` or an empty path at
+  `/metrics`, as in 1.x. Telegraf reserves `/` for its index page.
 - `armhf` images are published again (1.0.0 had none, so installs on armhf
   failed).
 - When Telegraf exits with an error, the add-on now stops (s6-overlay v3).
@@ -37,10 +41,15 @@ afterwards.
   starts. An invalid configuration, a missing `custom_conf` file or having no
   output enabled stops the add-on with a clear log message. The check uses
   the same strict environment-variable handling as Telegraf itself.
-- Two values Telegraf cannot take literally now stop the add-on with a clear
-  message instead of a cryptic Telegraf error or silently wrong credentials:
-  an InfluxDB username, password or token shaped like `@{store:key}` (a
-  Telegraf secret-store reference), and an IPMI username containing `:`.
+- For enabled InfluxDB outputs, the add-on rejects a username, password or
+  token containing a Telegraf secret reference like `@{store:key}`. Both
+  names must be nonempty and contain only ASCII letters, digits or
+  underscores. Telegraf accepts `@{café:key}` literally.
+- With IPMI enabled, the add-on reports which option Telegraf cannot pass
+  to `ipmitool`. A colon ends the username early, and a leading
+  `(` drops the host. The protocol must be nonempty and cannot contain
+  `@`, `(` or `)`. The host cannot contain `@` or `)`. None of the four
+  server fields can contain a NUL byte.
 - Protection mode only has to be off when `docker` or `smart_monitor` is
   enabled (1.x always required it).
 - `swap.enabled: false` now really disables the swap input (1.x always

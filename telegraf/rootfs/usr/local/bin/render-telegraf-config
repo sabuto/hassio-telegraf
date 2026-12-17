@@ -203,10 +203,19 @@ EOF
 
   if enabled prometheus.enabled; then
     outputs=$((outputs + 1))
+    if jq -e '.prometheus.metrics_path == "/"' "${OPTIONS}" >/dev/null; then
+      die 'prometheus.metrics_path cannot be "/". Telegraf reserves it for its index page. Use "/metrics" instead.'
+    fi
+    # 1.x added a leading slash. Leave the empty path to Telegraf's default.
+    local path
+    path="$(jq -r "${JQ_LIB}"'
+      .prometheus.metrics_path
+      | if . == "" or startswith("/") then . else "/" + . end
+      | toml' "${OPTIONS}")"
     cat <<EOF
 [[outputs.prometheus_client]]
   listen = ":9273"
-  path = $(str prometheus.metrics_path)
+  path = ${path}
   metric_version = 2
 
 EOF
@@ -217,24 +226,47 @@ EOF
   fi
 }
 
-# Telegraf reads @{store:key} in these fields as a secret-store reference and
-# has no escape for it, so such a value cannot reach Telegraf literally.
+# Neither a file name nor an ipmitool argument can contain a NUL byte.
+reject_nul() {
+  if jq -e --arg p "$1" "${JQ_LIB}"' opt($p) | index("\u0000")' "${OPTIONS}" >/dev/null; then
+    die "$1 must not contain a NUL byte."
+  fi
+}
+
+# Go's \w in Telegraf's @{store:key} pattern is ASCII-only. jq's is Unicode.
 readonly SECRET_FIELDS=(influxDB.username influxDB.password influxDBv2.token)
 
 reject_unrepresentable() {
   local field
   for field in "${SECRET_FIELDS[@]}"; do
-    if jq -e --arg p "${field}" "${JQ_LIB}"' opt($p) | tostring | test("@\\{\\w+:\\w+\\}")' \
+    enabled "${field%%.*}.enabled" || continue
+    if jq -e --arg p "${field}" "${JQ_LIB}"' opt($p) | tostring | test("@\\{[A-Za-z0-9_]+:[A-Za-z0-9_]+\\}")' \
       "${OPTIONS}" >/dev/null; then
       die "${field} looks like a Telegraf secret-store reference (@{store:key}), which Telegraf cannot take literally. Change the value."
     fi
   done
-  # ipmi_sensor servers are "user:password@protocol(ip)"; Telegraf splits the
-  # user at the first ":".
-  if enabled ipmi_sensor.enabled \
-    && jq -e '.ipmi_sensor.server_user_id | tostring | contains(":")' "${OPTIONS}" >/dev/null; then
-    die 'ipmi_sensor.server_user_id must not contain ":" (Telegraf would split it into the password).'
-  fi
+
+  enabled ipmi_sensor.enabled || return 0
+  for field in server_user_id server_password server_protocol server_ip; do
+    reject_nul "ipmi_sensor.${field}"
+  done
+  # Telegraf splits user:password@protocol(ip) at the first colon and last
+  # @, then uses the first opening and closing parentheses after the @.
+  local problem
+  problem="$(jq -r '
+    .ipmi_sensor
+    | if .server_user_id | contains(":") then
+        "server_user_id must not contain \":\" (Telegraf would split it into the password)."
+      elif (.server_user_id | startswith("(")) and .server_ip != "" then
+        "server_user_id must not start with \"(\" (Telegraf would drop the host)."
+      elif .server_protocol == "" then
+        "server_protocol must not be empty (Telegraf would use lan)."
+      elif .server_protocol | test("[@()]") then
+        "server_protocol must not contain \"@\", \"(\" or \")\". Telegraf uses these to split the server address."
+      elif .server_ip | test("[@)]") then
+        "server_ip must not contain \"@\" or \")\". Telegraf uses these to split the server address."
+      else empty end' "${OPTIONS}")"
+  [[ -z "${problem}" ]] || die "ipmi_sensor.${problem}"
 }
 
 check_config() {
@@ -260,13 +292,14 @@ main() {
 
   if enabled custom_conf.enabled; then
     local custom
+    reject_nul custom_conf.location
     # The trailing "." stops $(...) from stripping newlines from the path.
     custom="$(jq -j "${JQ_LIB} opt(\"custom_conf.location\") + \".\"" "${OPTIONS}")"
     custom="${custom%.}"
     [[ -n "${custom}" ]] || die "custom_conf is enabled but custom_conf.location is empty"
     [[ -f "${custom}" && -r "${custom}" ]] || die "custom_conf file ${custom} does not exist or is not readable"
     log "Using custom configuration ${custom}; all other options are ignored"
-    cat "${custom}" >"${tmp}"
+    cat <"${custom}" >"${tmp}"
   else
     reject_unrepresentable
     {
