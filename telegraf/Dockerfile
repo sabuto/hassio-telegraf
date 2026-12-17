@@ -43,6 +43,9 @@ RUN \
         "https://dl.influxdata.com/telegraf/releases/${deb}.asc" \
     && sqv --keyring /usr/share/keyrings/influxdata-archive.key \
         "/tmp/${deb}.asc" "/tmp/${deb}" \
+    && test "$(dpkg-deb -f "/tmp/${deb}" Package)" = telegraf \
+    && test "$(dpkg-deb -f "/tmp/${deb}" Version)" = "${TELEGRAF_VERSION}-1" \
+    && test "$(dpkg-deb -f "/tmp/${deb}" Architecture)" = "$(dpkg --print-architecture)" \
     && dpkg --install "/tmp/${deb}" \
     && telegraf --version \
     && rm -rf \

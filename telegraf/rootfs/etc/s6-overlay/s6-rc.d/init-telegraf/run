@@ -7,8 +7,10 @@
 
 # The Docker socket and raw disk access are only granted with protection mode
 # off; fail early with a clear message instead of a confusing plugin error.
-if bashio::config.true 'docker.enabled' \
-  || bashio::config.true 'smart_monitor.enabled'; then
+if bashio::config.false 'custom_conf.enabled' && {
+  bashio::config.true 'docker.enabled' \
+    || bashio::config.true 'smart_monitor.enabled'
+}; then
   bashio::require.unprotected
 fi
 

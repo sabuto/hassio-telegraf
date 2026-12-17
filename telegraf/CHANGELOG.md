@@ -35,9 +35,6 @@ behaviour changes below are what you may notice afterwards.
   output enabled stops the add-on with a clear log message.
 - Protection mode only has to be off when `docker` or `smart_monitor` is
   enabled (1.x always required it).
-- Metrics no longer carry a `flush_interval="10s"` tag. 1.x's stock config
-  put `flush_interval` under `[global_tags]` by mistake. Queries that do not
-  filter on that tag are unaffected; in InfluxDB 1.x the series key changes.
 - `swap.enabled: false` now really disables the swap input (1.x always
   collected it).
 - The `disk` input reports the `/data` mount (the Home Assistant data
@@ -48,8 +45,8 @@ behaviour changes below are what you may notice afterwards.
   password. `ipmi_sensor.server_password` is unchanged because its default is
   literally `password`.
 - Security: the add-on now runs under Docker's default AppArmor profile
-  instead of unconfined. The unused `auth_api` permission and the `addons`
-  folder are removed. `/config`, `/ssl` and `/backup` are now read-only;
+  instead of unconfined. The unused `auth_api` permission is removed.
+  `/addons`, `/config`, `/ssl` and `/backup` are now read-only;
   `/share` stays read-write. `SYS_RAWIO` is added so `smart_monitor` can read
   SATA disks.
 - Config files moved to the current layout: `config.yaml`,

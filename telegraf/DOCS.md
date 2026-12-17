@@ -120,7 +120,7 @@ Enable at least one of:
 ## Protection mode
 
 Protection mode must be **off** only when `docker` or `smart_monitor` is
-enabled; the add-on refuses to start with a clear message otherwise. All
+enabled (and `custom_conf` is not); the add-on refuses to start with a clear message otherwise. All
 other features work with protection mode on.
 
 ## Security
@@ -133,7 +133,8 @@ other features work with protection mode on.
   add-on runs. Full hardware access and the Docker socket are granted only
   while protection mode is off.
 - **Folders:** `/share` read-write (custom configuration, file outputs);
-  `/config`, `/ssl` and `/backup` read-only.
+  `/addons`, `/config`, `/ssl` and `/backup` read-only (a `custom_conf` file
+  can live in any of them).
 - From Supervisor 2026.12 add-ons lose `NET_RAW` by default. No built-in
   option needs it, but `inputs.ping` in a custom configuration may. The
   capability is not requested because Supervisors older than 2023.06 reject
@@ -146,6 +147,10 @@ other features work with protection mode on.
   **2023.01.1** and **2026.12.0** (CI repeats this on every change). The
   config deliberately keeps the older string forms (`config:ro` rather than
   `homeassistant_config`) that Supervisors before 2023.11 require.
+  Images are built with zstd-compressed layers (forced by the
+  home-assistant/builder actions), which need **Docker Engine 23 or newer**
+  to pull. In practice the floor is therefore Home Assistant OS 10 /
+  Supervisor 2023.04 (or a Supervised install with Docker 23+).
 - **Upgrading from 1.x:** in place, with no changes needed. The slug
   (`hassio_telegraf`), every option and the Prometheus port (`9273`) are
   unchanged, and images are still published as

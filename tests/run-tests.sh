@@ -60,6 +60,7 @@ for fixture in "${HERE}"/fixtures/*.json; do
 
   # Render twice in one container; print both files separated by a marker.
   if ! in_image "${fixture}" '
+      set -e
       render-telegraf-config 2>/dev/null
       cat /etc/telegraf/telegraf.conf
       echo "@@SECOND@@"
@@ -147,7 +148,9 @@ boot() {
       2>/dev/null && break
     sleep 1
   done
+  # Supervisor 2026.12+ no longer grants these by default.
   "${DOCKER[@]}" run -d --network "${net}" \
+    --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SETFCAP \
     -e SUPERVISOR_TOKEN=test \
     -v "${HERE}/share:/share:ro" \
     -v "$1:/data/options.json:ro" "${IMAGE}"

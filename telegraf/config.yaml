@@ -29,6 +29,7 @@ privileged:
   - SYS_ADMIN
   - SYS_RAWIO
 map:
+  - addons:ro
   - backup:ro
   - config:ro
   - share:rw

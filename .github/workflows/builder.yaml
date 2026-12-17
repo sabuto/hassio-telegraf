@@ -210,7 +210,7 @@ jobs:
           version: ${{ needs.prepare.outputs.version }}
           container-registry: docker.io
           container-registry-username: sabuto
-          container-registry-password: ${{ secrets.DOCKER_PASSWORD }}
+          container-registry-password: ${{ needs.prepare.outputs.publish == 'true' && secrets.DOCKER_PASSWORD || 'unused' }}
           push: ${{ needs.prepare.outputs.publish == 'true' }}
 
   manifest:
