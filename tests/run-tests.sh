@@ -37,6 +37,7 @@ in_image() {
   local fixture="$1"
   shift
   "${DOCKER[@]}" run --rm \
+    -e TEST_LABEL='server "one"' \
     -v "${fixture}:/data/options.json:ro" \
     -v "${HERE}/share:/share:ro" \
     --entrypoint /bin/bash "${IMAGE}" -c "$@"
@@ -47,11 +48,13 @@ for fixture in "${HERE}"/fixtures/*.json; do
   out="${WORK}/${name}"
   mkdir -p "${out}"
 
-  if [[ "${name}" == "no_output" ]]; then
+  # <fixture>.error holds the message rendering must fail with.
+  if [[ -f "${fixture%.json}.error" ]]; then
+    expected="$(<"${fixture%.json}.error")"
     if in_image "${fixture}" render-telegraf-config >"${out}/log" 2>&1; then
-      fail "${name}: rendering without an output should fail"
-    elif grep -q "No output is enabled" "${out}/log"; then
-      pass "${name}: refused with a clear error"
+      fail "${name}: rendering should fail with: ${expected}"
+    elif grep -qF -- "${expected}" "${out}/log"; then
+      pass "${name}: refused with: ${expected}"
     else
       fail "${name}: failed for the wrong reason"; cat "${out}/log"
     fi
