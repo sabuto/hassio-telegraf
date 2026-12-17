@@ -35,7 +35,12 @@ afterwards.
   Assistant; see DOCS.md, "Compatibility".
 - The configuration is checked with `telegraf config check` before Telegraf
   starts. An invalid configuration, a missing `custom_conf` file or having no
-  output enabled stops the add-on with a clear log message.
+  output enabled stops the add-on with a clear log message. The check uses
+  the same strict environment-variable handling as Telegraf itself.
+- Two values Telegraf cannot take literally now stop the add-on with a clear
+  message instead of a cryptic Telegraf error or silently wrong credentials:
+  an InfluxDB username, password or token shaped like `@{store:key}` (a
+  Telegraf secret-store reference), and an IPMI username containing `:`.
 - Protection mode only has to be off when `docker` or `smart_monitor` is
   enabled (1.x always required it).
 - `swap.enabled: false` now really disables the swap input (1.x always

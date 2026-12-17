@@ -217,10 +217,31 @@ EOF
   fi
 }
 
+# Telegraf reads @{store:key} in these fields as a secret-store reference and
+# has no escape for it, so such a value cannot reach Telegraf literally.
+readonly SECRET_FIELDS=(influxDB.username influxDB.password influxDBv2.token)
+
+reject_unrepresentable() {
+  local field
+  for field in "${SECRET_FIELDS[@]}"; do
+    if jq -e --arg p "${field}" "${JQ_LIB}"' opt($p) | tostring | test("@\\{\\w+:\\w+\\}")' \
+      "${OPTIONS}" >/dev/null; then
+      die "${field} looks like a Telegraf secret-store reference (@{store:key}), which Telegraf cannot take literally. Change the value."
+    fi
+  done
+  # ipmi_sensor servers are "user:password@protocol(ip)"; Telegraf splits the
+  # user at the first ":".
+  if enabled ipmi_sensor.enabled \
+    && jq -e '.ipmi_sensor.server_user_id | tostring | contains(":")' "${OPTIONS}" >/dev/null; then
+    die 'ipmi_sensor.server_user_id must not contain ":" (Telegraf would split it into the password).'
+  fi
+}
+
 check_config() {
   [[ "${TELEGRAF_SKIP_CHECK:-0}" == "1" ]] && return 0
   local result
-  if ! result="$(telegraf config check --config "$1" 2>&1)"; then
+  # Same environment-variable handling as the running agent (strict).
+  if ! result="$(telegraf config check --strict-env-handling --config "$1" 2>&1)"; then
     printf '%s\n' "${result}" >&2
     die "Telegraf rejected the configuration (see above)."
   fi
@@ -239,12 +260,15 @@ main() {
 
   if enabled custom_conf.enabled; then
     local custom
-    custom="$(jq -r "${JQ_LIB} opt(\"custom_conf.location\")" "${OPTIONS}")"
+    # The trailing "." stops $(...) from stripping newlines from the path.
+    custom="$(jq -j "${JQ_LIB} opt(\"custom_conf.location\") + \".\"" "${OPTIONS}")"
+    custom="${custom%.}"
     [[ -n "${custom}" ]] || die "custom_conf is enabled but custom_conf.location is empty"
     [[ -f "${custom}" && -r "${custom}" ]] || die "custom_conf file ${custom} does not exist or is not readable"
     log "Using custom configuration ${custom}; all other options are ignored"
     cat "${custom}" >"${tmp}"
   else
+    reject_unrepresentable
     {
       render_agent
       render_default_inputs
