@@ -1,67 +1,72 @@
-ARG BUILD_FROM=ghcr.io/hassio-addons/debian-base/amd64:6.0.0
-# hadolint ignore=DL3006
-FROM ${BUILD_FROM}
-
-# Set shell
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
-# Setup base system
+# syntax=docker/dockerfile:1
+# Base image per architecture. The Supervisor (>= 2026.04) and the
+# home-assistant/builder actions only pass BUILD_ARCH, so the Dockerfile owns
+# its bases. BuildKit only pulls the stage that is selected.
+#   64-bit: current hassio-addons debian-base.
+#   32-bit: debian-base 8.1.4, the last release that publishes armhf, armv7 and
+#           i386 (9.0.0 dropped them). It is Debian 13 (trixie) as well.
 ARG BUILD_ARCH=amd64
 
-ARG TELEGRAF_VERSION
+FROM ghcr.io/hassio-addons/debian-base/amd64:9.6.0 AS base-amd64
+FROM ghcr.io/hassio-addons/debian-base/aarch64:9.6.0 AS base-aarch64
+FROM ghcr.io/hassio-addons/debian-base/armv7:8.1.4 AS base-armv7
+FROM ghcr.io/hassio-addons/debian-base/armhf:8.1.4 AS base-armhf
+FROM ghcr.io/hassio-addons/debian-base/i386:8.1.4 AS base-i386
 
-# Setup base
+# hadolint ignore=DL3006
+FROM base-${BUILD_ARCH}
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# renovate: datasource=github-releases depName=influxdata/telegraf extractVersion=^v(?<version>.+)$
+ARG TELEGRAF_VERSION=1.41.0
+
+# InfluxData's package signing key (primary 24C975CBA61A024EE1B631787C3D57159FC2F927).
+COPY influxdata-archive.key /usr/share/keyrings/influxdata-archive.key
+
+# The .deb is chosen by the base image's dpkg ABI, not by BUILD_ARCH:
+# hassio-addons' "armhf" base is Debian armel (ARMv6-safe), "armv7" is armhf.
+# hadolint ignore=DL3008
 RUN \
     apt-get update \
     && apt-get install -y --no-install-recommends \
-        iputils-ping snmp procps lm-sensors smartmontools ipmitool \
-    && ARCH="${BUILD_ARCH}" \
-    && if [ "${BUILD_ARCH}" = "aarch64" ]; then ARCH="arm64"; fi \
-    && if [ "${BUILD_ARCH}" = "armv7" ]; then ARCH="armhf"; fi \
-    && curl -J -L -o /tmp/telegraf.deb \
-        "https://dl.influxdata.com/telegraf/releases/telegraf_${TELEGRAF_VERSION}-1_${ARCH}.deb" \
-    && dpkg --install /tmp/telegraf.deb \
-    && rm -fr \
+        ipmitool \
+        iputils-ping \
+        lm-sensors \
+        procps \
+        smartmontools \
+        snmp \
+    && deb="telegraf_${TELEGRAF_VERSION}-1_$(dpkg --print-architecture).deb" \
+    && curl -fsSL -o "/tmp/${deb}" \
+        "https://dl.influxdata.com/telegraf/releases/${deb}" \
+    && curl -fsSL -o "/tmp/${deb}.asc" \
+        "https://dl.influxdata.com/telegraf/releases/${deb}.asc" \
+    && sqv --keyring /usr/share/keyrings/influxdata-archive.key \
+        "/tmp/${deb}.asc" "/tmp/${deb}" \
+    && dpkg --install "/tmp/${deb}" \
+    && telegraf --version \
+    && rm -rf \
         /tmp/* \
-        /var/{cache,log}/* \
-        /var/lib/apt/lists/* 
+        /var/cache/apt/* \
+        /var/lib/apt/lists/* \
+        /var/log/*
 
-# Copy root filesystem
 COPY rootfs /
 
-RUN chown root /etc/cont-init.d/telegraf.sh
-RUN chown root /etc/telegraf/telegraf.conf
-RUN chown root /etc/services.d/telegraf/run
-RUN chown root /etc/services.d/telegraf/finish
-RUN chmod 775 /etc/cont-init.d/telegraf.sh
-RUN chmod 775 /etc/telegraf/telegraf.conf
-RUN chmod 775 /etc/services.d/telegraf/run
-RUN chmod 775 /etc/services.d/telegraf/finish
-        
-EXPOSE 8092/udp 8094 8125/udp 9273/tcp
+EXPOSE 9273/tcp
 
-# Build arguments
 ARG BUILD_ARCH
-ARG BUILD_DATE
-ARG BUILD_DESCRIPTION
-ARG BUILD_NAME
-ARG BUILD_REF
-ARG BUILD_REPOSITORY
 ARG BUILD_VERSION
-
-# Labels
 LABEL \
-    io.hass.name="${BUILD_NAME}" \
-    io.hass.description="${BUILD_DESCRIPTION}" \
+    io.hass.name="Telegraf" \
+    io.hass.description="Telegraf metrics agent for Home Assistant" \
     io.hass.arch="${BUILD_ARCH}" \
     io.hass.type="addon" \
-    io.hass.version=${BUILD_VERSION} \
+    io.hass.version="${BUILD_VERSION}" \
     maintainer="Sacrementus" \
-    org.opencontainers.image.title="${BUILD_NAME}" \
-    org.opencontainers.image.description="${BUILD_DESCRIPTION}" \
-    org.opencontainers.image.vendor="Sacrementus's addons" \
+    org.opencontainers.image.title="Telegraf" \
+    org.opencontainers.image.description="Telegraf metrics agent for Home Assistant" \
     org.opencontainers.image.authors="Sacrementus" \
     org.opencontainers.image.licenses="MIT" \
-    org.opencontainers.image.created=${BUILD_DATE} \
-    org.opencontainers.image.revision=${BUILD_REF} \
-    org.opencontainers.image.version=${BUILD_VERSION}
+    org.opencontainers.image.source="https://github.com/sabuto/hassio-telegraf" \
+    org.opencontainers.image.version="${BUILD_VERSION}"

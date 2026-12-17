@@ -1,0 +1,19 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant add-on: Telegraf
+# Runs when Telegraf exits (s6-overlay v3). $1 is the exit code, 256 when
+# Telegraf was killed by a signal ($2 is then the signal number).
+#  - non-zero exit (bad config, output that cannot start, crash): record the
+#    code and halt the container, so the Supervisor sees the add-on fail and
+#    its watchdog, if enabled, can restart it.
+#  - killed by a signal: s6 restarts Telegraf in place (during a shutdown s6
+#    does not restart it, so a normal stop still exits cleanly).
+# ==============================================================================
+if [[ "${1}" -ne 0 ]] && [[ "${1}" -ne 256 ]]; then
+  bashio::log.error "Telegraf exited with code ${1}, stopping the add-on"
+  echo "${1}" >/run/s6-linux-init-container-results/exitcode
+  exec /run/s6/basedir/bin/halt
+fi
+
+bashio::log.info "Telegraf stopped (code ${1}, signal ${2:-none})"

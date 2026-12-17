@@ -1,0 +1,92 @@
+"""Assert that a rendered telegraf.conf decodes back to the add-on options.
+
+Usage: check_toml.py <options.json> <telegraf.conf>
+Telegraf substitutes environment variables before parsing TOML and turns "$$"
+into "$", so the expected decoded value is the option with "$" doubled.
+"""
+
+import json
+import sys
+import tomllib
+
+
+def tele(value: str) -> str:
+    return value.replace("$", "$$")
+
+
+def main() -> int:
+    opts = json.load(open(sys.argv[1]))
+    with open(sys.argv[2], "rb") as fp:
+        conf = tomllib.load(fp)
+
+    errors = []
+
+    def expect(label, got, want):
+        if got != want:
+            errors.append(f"{label}: got {got!r}, want {want!r}")
+
+    if opts["custom_conf"]["enabled"]:
+        print("custom_conf: skipping option round-trip")
+        return 0
+
+    expect("agent.hostname", conf["agent"]["hostname"], tele(opts["hostname"]))
+    inputs, outputs = conf.get("inputs", {}), conf.get("outputs", {})
+
+    for name in inputs:
+        if name != "file" and len(inputs[name]) != 1:
+            errors.append(f"inputs.{name} rendered {len(inputs[name])} times")
+
+    for key, plugin in (
+        ("kernel", "kernel"),
+        ("swap", "swap"),
+        ("docker", "docker"),
+        ("smart_monitor", "smart"),
+        ("ipmi_sensor", "ipmi_sensor"),
+    ):
+        expect(f"inputs.{plugin} present", plugin in inputs, opts[key]["enabled"])
+
+    if opts["docker"]["enabled"]:
+        expect("docker.timeout", inputs["docker"][0]["timeout"], tele(opts["docker"]["timeout"]))
+    if opts["ipmi_sensor"]["enabled"]:
+        i = opts["ipmi_sensor"]
+        server = f"{i['server_user_id']}:{i['server_password']}@{i['server_protocol']}({i['server_ip']})"
+        got = inputs["ipmi_sensor"][0]
+        expect("ipmi.servers", got["servers"], [tele(server)])
+        expect("ipmi.interval", got["interval"], tele(i["interval"]))
+        expect("ipmi.timeout", got["timeout"], tele(i["timeout"]))
+
+    v1 = opts["influxDB"]
+    expect("outputs.influxdb present", "influxdb" in outputs, v1["enabled"])
+    if v1["enabled"]:
+        got = outputs["influxdb"][0]
+        expect("influxdb.urls", got["urls"], [tele(v1["url"])])
+        expect("influxdb.database", got["database"], tele(v1["db"]))
+        for key in ("username", "password", "retention_policy"):
+            if v1.get(key):
+                expect(f"influxdb.{key}", got.get(key), tele(v1[key]))
+            else:
+                expect(f"influxdb.{key} absent", key in got, False)
+
+    v2 = opts["influxDBv2"]
+    expect("outputs.influxdb_v2 present", "influxdb_v2" in outputs, v2["enabled"])
+    if v2["enabled"]:
+        got = outputs["influxdb_v2"][0]
+        expect("influxdb_v2.urls", got["urls"], [tele(v2["url"])])
+        for key in ("token", "organization", "bucket"):
+            expect(f"influxdb_v2.{key}", got[key], tele(v2[key]))
+
+    prom = opts["prometheus"]
+    expect("outputs.prometheus_client present", "prometheus_client" in outputs, prom["enabled"])
+    if prom["enabled"]:
+        got = outputs["prometheus_client"][0]
+        expect("prometheus.listen", got["listen"], ":9273")
+        expect("prometheus.path", got["path"], tele(prom["metrics_path"]))
+
+    for e in errors:
+        print("FAIL", e)
+    if not errors:
+        print("round-trip OK")
+    return 1 if errors else 0
+
+
+sys.exit(main())
