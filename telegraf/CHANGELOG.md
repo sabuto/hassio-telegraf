@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Nothing changes unless you set the new options: without them the generated
+configuration is byte-for-byte the same as in 2.0.0.
+
+### Added
+
+- `interval` sets how often Telegraf collects its inputs (Telegraf's
+  `[agent] interval`, default `10s`). A value without a unit, zero or
+  negative stops the add-on with a clear message instead of letting
+  Telegraf exit at start-up. Requested in #50; based on #51 by @CajuCLC.
+- `docker.label_include` and `docker.label_exclude` (optional) choose which
+  container labels the Docker input adds as tags (Telegraf's
+  `docker_label_include`/`docker_label_exclude`, wildcards allowed). Use
+  `label_exclude: ["*"]` to drop every label tag; `container_name`,
+  `container_image` and the other built-in tags stay. Based on #46 by
+  @jmqcmf.
+
 ## 2.0.0
 
 Upgrades in place from 1.x: same slug, options, port and image names.

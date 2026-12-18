@@ -37,6 +37,7 @@ def main() -> int:
         return 0
 
     expect("agent.hostname", conf["agent"]["hostname"], tele(opts["hostname"]))
+    expect("agent.interval", conf["agent"]["interval"], tele(opts.get("interval") or "10s"))
     inputs, outputs = conf.get("inputs", {}), conf.get("outputs", {})
 
     for name in inputs:
@@ -54,6 +55,13 @@ def main() -> int:
 
     if opts["docker"]["enabled"]:
         expect("docker.timeout", inputs["docker"][0]["timeout"], tele(opts["docker"]["timeout"]))
+        for key in ("include", "exclude"):
+            labels = [tele(v) for v in opts["docker"].get(f"label_{key}", []) if v]
+            got = inputs["docker"][0].get(f"docker_label_{key}")
+            if labels:
+                expect(f"docker.docker_label_{key}", got, labels)
+            else:
+                expect(f"docker.docker_label_{key} absent", got, None)
     if opts["ipmi_sensor"]["enabled"]:
         i = opts["ipmi_sensor"]
         server = f"{i['server_user_id']}:{i['server_password']}@{i['server_protocol']}({i['server_ip']})"
