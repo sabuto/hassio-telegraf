@@ -23,6 +23,10 @@ afterwards.
 - Prometheus still serves `metrics_path: metrics` or an empty path at
   `/metrics`, as in 1.x, and paths with spaces, braces or `%` are still
   served literally. Telegraf reserves `/` for its index page.
+- Disk I/O names now resolve through udev, so `diskio` no longer warns about
+  each disk at start.
+- The `sensors` input is only enabled when the machine has hardware sensors.
+  VMs no longer log an error every interval.
 - `armhf` images are published again (1.0.0 had none, so installs on armhf
   failed).
 - When Telegraf exits with an error, the add-on now stops (s6-overlay v3).

@@ -167,6 +167,7 @@ for case in empty chip; do
     --entrypoint /bin/bash "${IMAGE}" -c 'render-telegraf-config >/dev/null 2>&1; cat /etc/telegraf/telegraf.conf' \
     >"${WORK}/hwmon-${case}.conf" || true
 done
+# shellcheck disable=SC2016 # $1 belongs to bash -c.
 check "sensors: no [[inputs.sensors]] without hwmon chips" \
   bash -c '[[ -s "$1" ]] && ! grep -q "^\[\[inputs.sensors\]\]" "$1"' _ "${WORK}/hwmon-empty.conf"
 check "sensors: [[inputs.sensors]] rendered with a hwmon chip" grep -q '^\[\[inputs.sensors\]\]' "${WORK}/hwmon-chip.conf"

@@ -22,6 +22,8 @@ hassio_api: true
 docker_api: true
 host_network: true
 full_access: true
+# Mounts the host /run/udev so diskio can resolve disk names.
+udev: true
 # SYS_ADMIN: NVMe S.M.A.R.T. (admin passthrough); SYS_RAWIO: SATA/SCSI
 # S.M.A.R.T. (ATA passthrough). NET_RAW is deliberately absent: no built-in
 # option needs it and Supervisors before 2023.06 reject it (see DOCS.md).

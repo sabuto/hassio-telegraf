@@ -93,7 +93,8 @@ hostname.
 Always collected (the same set as the 1.x add-on): `cpu`, `disk` (the
 `/data` mount, which lives on the Home Assistant data partition), `diskio`,
 `mem`, `processes`, `system`, `internal`, `interrupts`, `linux_sysctl_fs`,
-`net`, `netstat`, `nstat` and `sensors`.
+`net`, `netstat` and `nstat`. `sensors` is added when the machine has
+hardware sensors (`/sys/class/hwmon` is not empty).
 
 | Option | Telegraf plugin | Notes |
 | --- | --- | --- |

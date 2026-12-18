@@ -11,6 +11,7 @@
 #   TELEGRAF_OPTIONS        options file  (default /data/options.json)
 #   TELEGRAF_CONFIG         output file   (default /etc/telegraf/telegraf.conf)
 #   TELEGRAF_THERMAL_ROOT   thermal zones (default /sys/class/thermal)
+#   TELEGRAF_HWMON_ROOT     hardware sensors (default /sys/class/hwmon)
 #   TELEGRAF_SKIP_CHECK=1   skip `telegraf config check`
 # ==============================================================================
 set -euo pipefail
@@ -18,6 +19,7 @@ set -euo pipefail
 readonly OPTIONS="${TELEGRAF_OPTIONS:-/data/options.json}"
 readonly OUTPUT="${TELEGRAF_CONFIG:-/etc/telegraf/telegraf.conf}"
 readonly THERMAL_ROOT="${TELEGRAF_THERMAL_ROOT:-/sys/class/thermal}"
+readonly HWMON_ROOT="${TELEGRAF_HWMON_ROOT:-/sys/class/hwmon}"
 
 # jq helpers shared by every query below.
 # shellcheck disable=SC2016 # jq source, not shell
@@ -105,10 +107,11 @@ render_default_inputs() {
 
 [[inputs.nstat]]
 
-[[inputs.sensors]]
-  timeout = "5s"
-
 EOF
+  # Without hwmon chips (most VMs) `sensors` exits 1 on every interval.
+  if compgen -G "${HWMON_ROOT}/*" >/dev/null; then
+    printf '[[inputs.sensors]]\n  timeout = "5s"\n\n'
+  fi
 }
 
 render_optional_inputs() {
