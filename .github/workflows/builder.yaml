@@ -285,7 +285,7 @@ jobs:
       - name: Push to sabuto/hassio-repo
         uses: ad-m/github-push-action@v1.3.0
         with:
-          github_token: ${{ secrets.GITHUB_PSA }}
+          github_token: ${{ secrets.HASSIO_REPO_TOKEN }}
           repository: sabuto/hassio-repo
           branch: master
           directory: secondary
