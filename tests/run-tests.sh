@@ -164,7 +164,7 @@ for case in empty chip; do
   "${DOCKER[@]}" run --rm \
     -v "${WORK}/data:/data" \
     -v "${WORK}/hwmon-${case}:/fake-hwmon:ro" -e TELEGRAF_HWMON_ROOT=/fake-hwmon \
-    --entrypoint /bin/bash "${IMAGE}" -c 'render-telegraf-config >/dev/null 2>&1; cat /etc/telegraf/telegraf.conf' \
+    --entrypoint /bin/bash "${IMAGE}" -c 'render-telegraf-config >/dev/null 2>&1 && cat /etc/telegraf/telegraf.conf' \
     >"${WORK}/hwmon-${case}.conf" || true
 done
 # shellcheck disable=SC2016 # $1 belongs to bash -c.
