@@ -82,6 +82,8 @@ schema:
   custom_conf:
     enabled: bool
     location: str
+  # Optional: a file of Telegraf sections appended to the generated config.
+  extra_conf: str?
   hostname: str
   # Optional so a cleared field falls back to 10s.
   interval: str?
@@ -92,6 +94,7 @@ schema:
     retention_policy: str?
     username: str?
     password: password?
+    skip_database_creation: bool?
   kernel:
     enabled: bool
   swap:

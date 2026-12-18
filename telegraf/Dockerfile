@@ -56,6 +56,10 @@ RUN \
 
 COPY rootfs /
 
+# The SNMP input (netsnmp translator) also reads MIBs from /share/snmp/mibs;
+# the leading "+" keeps net-snmp's default directories.
+ENV MIBDIRS=+/share/snmp/mibs
+
 EXPOSE 9273/tcp
 
 ARG BUILD_ARCH

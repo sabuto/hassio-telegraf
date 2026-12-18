@@ -81,6 +81,8 @@ def main() -> int:
                 expect(f"influxdb.{key}", got.get(key), tele(v1[key]))
             else:
                 expect(f"influxdb.{key} absent", key in got, False)
+        skip = got.get("skip_database_creation")
+        expect("influxdb.skip_database_creation", skip, True if v1.get("skip_database_creation") else None)
 
     v2 = opts["influxDBv2"]
     expect("outputs.influxdb_v2 present", "influxdb_v2" in outputs, v2["enabled"])
@@ -101,6 +103,11 @@ def main() -> int:
         for raw, esc in (("%", "%25"), (" ", "%20"), ("\t", "%09"), ("\n", "%0A"), ("{", "%7B"), ("}", "%7D")):
             path = path.replace(raw, esc)
         expect("prometheus.path", got["path"], tele(path))
+
+    if opts.get("extra_conf"):
+        source = Path(__file__).parent / "share" / Path(opts["extra_conf"]).name
+        rendered = Path(sys.argv[2]).read_text()
+        expect("extra_conf appended verbatim at the end", rendered.endswith(source.read_text()), True)
 
     for e in errors:
         print("FAIL", e)

@@ -13,6 +13,12 @@ configuration:
       location:
         name: Location
         description: Path of a complete telegraf.conf, for example /share/telegraf.conf.
+  extra_conf:
+    name: Extra configuration
+    description: >-
+      Optional path of a file with extra Telegraf sections (for example
+      /share/telegraf-extra.conf), appended to the generated configuration.
+      Ignored while custom configuration is enabled.
   hostname:
     name: Hostname
     description: >-
@@ -45,6 +51,11 @@ configuration:
       password:
         name: Password
         description: Optional InfluxDB password.
+      skip_database_creation:
+        name: Skip database creation
+        description: >-
+          Do not try to create the database on start. Turn on when the user
+          may write but not create databases (avoids "403 Forbidden").
   kernel:
     name: Kernel
     description: Collect kernel statistics (inputs.kernel).

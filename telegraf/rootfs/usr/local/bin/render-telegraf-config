@@ -20,6 +20,8 @@ readonly OPTIONS="${TELEGRAF_OPTIONS:-/data/options.json}"
 readonly OUTPUT="${TELEGRAF_CONFIG:-/etc/telegraf/telegraf.conf}"
 readonly THERMAL_ROOT="${TELEGRAF_THERMAL_ROOT:-/sys/class/thermal}"
 readonly HWMON_ROOT="${TELEGRAF_HWMON_ROOT:-/sys/class/hwmon}"
+# Path of the extra_conf file, set in main ("" when unset).
+EXTRA=""
 
 # jq helpers shared by every query below.
 # shellcheck disable=SC2016 # jq source, not shell
@@ -181,6 +183,13 @@ EOF
   fi
 }
 
+# `telegraf config check` accepts a configuration without outputs, which the
+# agent then refuses to run, so look for one in extra_conf ourselves.
+extra_has_output() {
+  [[ -n "${EXTRA}" ]] \
+    && grep -qE "^[[:space:]]*\\[\\[[[:space:]]*(outputs|\"outputs\"|'outputs')[[:space:]]*\\." -- "${EXTRA}"
+}
+
 render_outputs() {
   local outputs=0
 
@@ -191,6 +200,9 @@ render_outputs() {
     printf '  database = %s\n' "$(str influxDB.db)"
     if has_value influxDB.retention_policy; then
       printf '  retention_policy = %s\n' "$(str influxDB.retention_policy)"
+    fi
+    if enabled influxDB.skip_database_creation; then
+      printf '  skip_database_creation = true\n'
     fi
     printf '  timeout = "5s"\n'
     if has_value influxDB.username; then
@@ -238,8 +250,8 @@ EOF
 EOF
   fi
 
-  if ((outputs == 0)); then
-    die "No output is enabled. Enable influxDB, influxDBv2 or prometheus, or use custom_conf."
+  if ((outputs == 0)) && ! extra_has_output; then
+    die "No output is enabled. Enable influxDB, influxDBv2 or prometheus, or add one with extra_conf or custom_conf."
   fi
 }
 
@@ -321,6 +333,21 @@ check_label_patterns() {
   done
 }
 
+# readable_file <option> <variable>: sets <variable> to the file path at a
+# dotted option path ("" when unset) after checking that the file can be read.
+# The path is kept byte for byte, trailing newlines included, so it is
+# returned through a variable rather than $(...).
+readable_file() {
+  local path
+  reject_nul "$1"
+  # The trailing "." stops $(...) from stripping newlines from the path.
+  path="$(jq -j --arg p "$1" "${JQ_LIB} (opt(\$p) | tostring) + \".\"" "${OPTIONS}")"
+  path="${path%.}"
+  [[ -z "${path}" || (-f "${path}" && -r "${path}") ]] \
+    || die "$1 file ${path} does not exist or is not readable"
+  printf -v "$2" '%s' "${path}"
+}
+
 check_config() {
   [[ "${TELEGRAF_SKIP_CHECK:-0}" == "1" ]] && return 0
   local result
@@ -344,24 +371,26 @@ main() {
 
   if enabled custom_conf.enabled; then
     local custom
-    reject_nul custom_conf.location
-    # The trailing "." stops $(...) from stripping newlines from the path.
-    custom="$(jq -j "${JQ_LIB} opt(\"custom_conf.location\") + \".\"" "${OPTIONS}")"
-    custom="${custom%.}"
+    readable_file custom_conf.location custom
     [[ -n "${custom}" ]] || die "custom_conf is enabled but custom_conf.location is empty"
-    [[ -f "${custom}" && -r "${custom}" ]] || die "custom_conf file ${custom} does not exist or is not readable"
     log "Using custom configuration ${custom}; all other options are ignored"
     cat <"${custom}" >"${tmp}"
   else
     reject_bad_interval
     reject_unrepresentable
     check_label_patterns
+    readable_file extra_conf EXTRA
     {
       render_agent
       render_default_inputs
       render_optional_inputs
       render_outputs
+      if [[ -n "${EXTRA}" ]]; then
+        printf '# Appended from the extra_conf file.\n'
+        cat <"${EXTRA}"
+      fi
     } >"${tmp}"
+    [[ -z "${EXTRA}" ]] || log "Appended ${EXTRA} to the generated configuration"
   fi
 
   check_config "${tmp}"
