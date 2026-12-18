@@ -1,0 +1,122 @@
+---
+# Only keys and value forms that Supervisors from early 2023 understand are
+# used here (string `map` entries, the legacy `config` folder type). See
+# DOCS.md, "Compatibility", before switching to newer forms.
+name: Telegraf
+version: "2.0.0"
+slug: hassio_telegraf
+description: >-
+  Collect host, Docker, S.M.A.R.T., IPMI and thermal metrics with Telegraf
+  and send them to InfluxDB 1.x/2.x or expose them to Prometheus.
+url: https://github.com/sabuto/hassio-telegraf
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+  - i386
+init: false
+startup: services
+boot: manual
+hassio_api: true
+docker_api: true
+host_network: true
+full_access: true
+# Mounts the host /run/udev so diskio can resolve disk names.
+udev: true
+# SYS_ADMIN: NVMe S.M.A.R.T. (admin passthrough); SYS_RAWIO: SATA/SCSI
+# S.M.A.R.T. (ATA passthrough). NET_RAW is deliberately absent: no built-in
+# option needs it and Supervisors before 2023.06 reject it (see DOCS.md).
+privileged:
+  - SYS_ADMIN
+  - SYS_RAWIO
+map:
+  - addons:ro
+  - backup:ro
+  - config:ro
+  - share:rw
+  - ssl:ro
+ports:
+  9273/tcp: 9273
+image: sabuto/{arch}-hassio-telegraf
+options:
+  custom_conf:
+    enabled: false
+    location: /share/telegraf.conf
+  hostname: test
+  influxDB:
+    enabled: true
+    url: http://a0d7b954-influxdb:8086
+    db: telegraf
+  kernel:
+    enabled: true
+  swap:
+    enabled: true
+  docker:
+    enabled: false
+    timeout: 5s
+  thermal:
+    enabled: false
+  smart_monitor:
+    enabled: false
+    timeout: 30s
+  ipmi_sensor:
+    enabled: false
+    interval: 30s
+    timeout: 20s
+    server_user_id: user
+    server_password: password
+    server_protocol: lan
+    server_ip: 192.168.1.2
+  influxDBv2:
+    enabled: false
+    url: http://127.0.0.1:9999
+    organization: ""
+    token: ""
+    bucket: ""
+  prometheus:
+    enabled: false
+    metrics_path: /metrics
+schema:
+  custom_conf:
+    enabled: bool
+    location: str
+  hostname: str
+  influxDB:
+    enabled: bool
+    url: str
+    db: str
+    retention_policy: str?
+    username: str?
+    password: password?
+  kernel:
+    enabled: bool
+  swap:
+    enabled: bool
+  docker:
+    enabled: bool
+    timeout: str
+  thermal:
+    enabled: bool
+  smart_monitor:
+    enabled: bool
+    timeout: str
+  ipmi_sensor:
+    enabled: bool
+    interval: str
+    timeout: str
+    server_user_id: str
+    # Stays `str`: the shipped default is the literal "password", which the
+    # Supervisor's pwned-password check would flag for every install.
+    server_password: str
+    server_protocol: str
+    server_ip: str
+  influxDBv2:
+    enabled: bool
+    url: str
+    organization: str
+    token: password
+    bucket: str
+  prometheus:
+    enabled: bool
+    metrics_path: str

@@ -1,19 +1,72 @@
-# Telegraf Plugin for Hassio
+# Telegraf add-on for Home Assistant
 
 [![GitHub Release][releases-shield]][releases]
 [![License][license-shield]](LICENSE.md)
 
 ![Supports aarch64 Architecture][aarch64-shield]
 ![Supports amd64 Architecture][amd64-shield]
-![Supports armhf Architecture][armhf-shield]
-![Supports armv7 Architecture][armv7-shield]
-![Supports i386 Architecture][i386-shield]
+![Supports armhf Architecture (deprecated)][armhf-shield]
+![Supports armv7 Architecture (deprecated)][armv7-shield]
+![Supports i386 Architecture (deprecated)][i386-shield]
 
-![Travis Ci][travis-shield]
+[![Builder][builder-shield]][builder]
 [![Github Activity][commits-shield]][commits]
 
-# Please Note!
-Upgrading to 0.5.0 although isn't nessaserily a breaking change, hte config has been adjusted and how it is interprited so please make sure you update the config too!
+# About
+
+This repository holds the source of the Telegraf add-on for Home Assistant.
+The add-on itself is installed from [sabuto/hassio-repo][addon-repo]
+(**Settings → Add-ons → Add-on store → ⋮ → Repositories**, add
+`https://github.com/sabuto/hassio-repo`).
+
+- User documentation: [telegraf/DOCS.md](telegraf/DOCS.md)
+- Changes: [telegraf/CHANGELOG.md](telegraf/CHANGELOG.md)
+
+Note: the IPMI option is `ipmi_sensor`. Older versions of this README wrongly
+said `impi_sensor`.
+
+# Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `telegraf/config.yaml` | Add-on manifest (slug `hassio_telegraf`, options, schema) |
+| `telegraf/Dockerfile` | Image build: per-arch hassio-addons Debian base and the Telegraf `.deb` (signature-checked with `influxdata-archive.key`) |
+| `telegraf/rootfs/usr/local/bin/render-telegraf-config` | Renders `telegraf.conf` from `/data/options.json` on every start |
+| `telegraf/rootfs/etc/s6-overlay/s6-rc.d/` | s6-overlay v3 services: `init-telegraf` (oneshot) runs the renderer, `telegraf` (longrun) runs Telegraf |
+| `telegraf/translations/en.yaml` | Option labels and descriptions shown in the UI |
+| `tests/` | Option fixtures and the image test harness |
+
+# Development
+
+Build an image for the machine you are on and run the tests (Docker and
+Python 3.11+ required):
+
+```sh
+docker buildx build --load --build-arg BUILD_ARCH=amd64 -t local/telegraf:test telegraf
+tests/run-tests.sh local/telegraf:test     # DOCKER="sudo docker" if needed
+```
+
+`run-tests.sh` renders every fixture in `tests/fixtures`, checks that each
+option comes back unchanged and that `telegraf config check` accepts the
+result, runs one collection cycle, and boots the real s6 init (next to a mock
+Supervisor API) to check restarts and failure handling.
+
+To validate `config.yaml` against a specific Supervisor release, use
+`tests/check_supervisor_schema.py`; CI runs it against 2023.01.1 and a
+current release.
+
+# Releasing
+
+1. Bump `version` in `telegraf/config.yaml` and add a CHANGELOG entry.
+2. Publish a GitHub release whose tag equals that version.
+3. The **Builder** workflow builds all architectures, pushes
+   `sabuto/{arch}-hassio-telegraf:<version>` (and `latest`) to Docker Hub,
+   publishes the multi-arch manifest `sabuto/hassio-telegraf`, and then
+   copies `config.yaml`, `DOCS.md`, `CHANGELOG.md`, `README.md` and
+   `translations/` to `sabuto/hassio-repo`, removing the old `config.json`.
+
+Renovate opens PRs for Telegraf, the base images and GitHub Actions. A
+Telegraf bump still needs a version bump and release to reach users.
 
 # Notable mentions
 
@@ -26,128 +79,6 @@ Second I want to say thanks to [@Frenck](https://github.com/frenck). He has help
 Third I want to say thanks to [@Daniel Welch](https://github.com/danielwelch). I looked at his script for travis builds, he did a write up [here](https://danielwelch.github.io/hassio-dev-env.html) that helped me form a basis of my script.
 
 All of these people are amazing!
-
-# Description
-
-This is a very simple hassio plugin that ebnables you to run telegraf on your hassio system, I am still working on this so please bear with me, I am happy to accept PR's
-
-# Installation
-
-To Install this addon simply go to: Hassio->Addon-store.
-
-Then add https://github.com/Sabuto/hassio-repo in the add repository by URL box.
-
-Scroll down to Rob's Repo and install Telegraf. Give it a few minutes to install and update.
-
-# Config
-
-The config is simple but there are some things to consider,
-
-```yaml
-custom_conf:
-  enabled: false
-  location: /share/telegraf.conf
-```
-
-This allows you to specify a custom configuration file so you can add things for yourself if this addon doesn't currently support it. Please note this must be a full telegraf config file not just parts.
-
-```yaml
-hostname: ''
-```
-This allows you set your hostname to something easy
-
-You must have a running influxDB instance (the hassio plugin works)
-
-```yaml
-influxDB:
-  enabled: true,
-  url: 'http://a0d7b954-influxdb:8086'
-  db: telegraf
-  retention_policy: optional
-  username: optional
-  password: optional
-```
-This has been moved into it's own block as that made sense with the other options, some have been made optional (previous versions)
-
-
-```yaml
-kernel:
-  enabled: true
-```
-
-This monitors the kernel
-
-```yaml
-swap:
-  enabled: true
-```
-
-This monitors the swap usasge
-
-```yaml
-docker:
-  enabled: false
-  timeout: 5s
-```
-
-This monitors the docker containers
-
-```yaml
-smart_monitor:
-  enabled: false
-  timeout: 30s
-```
-
-This allows you to monitor the temperature of the hard drives
-
-```yaml
-impi_sensor:
-  enabled: false
-  interval: 30s
-  timeout: 20s
-  server_user_id: user
-  server_password: password
-  server_protocol: lan
-  server_ip: 192.168.1.2
-```
-
-This allows you to enable the impi settings.
-
-```yaml
-influxDBv2:
-  enabled: false
-  url: 'http://127.0.0.1:9999'
-  organization: ''
-  token: ''
-  bucket: ''
-```
-
-This allows you to use InfluxDBv2 if you have an instance running.
-
-```yaml
-prometheus:
-  enabled: false
-  metrics_path: '/metrics'
-```
-This allows you to use the promethus output
-
-# Known issues
-
-~~For some reason at the moment i have figured out how to communicate with the docker.sock therefore i cannot get the process' for docker contaisners. I will look into this and fix it when i can, if you have any idea please submit a PR~~
-
-# TO-DO
-
-~~Add dev branch~~
-
-Add images to installation steps
-
-~~Add PR Template~~
-
-~~Add Issue Template~~
-
-Configure more options to edit for the inputs
-
-Configure different outputs (so it doesn't have to be influxDB dependant, would appreciate it if people could reccomend ones they would find useful.)
 
 ## License
 
@@ -175,12 +106,14 @@ SOFTWARE.
 
 [aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
 [amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
-[armhf-shield]: https://img.shields.io/badge/armhf-yes-green.svg
-[armv7-shield]: https://img.shields.io/badge/armv7-yes-green.svg
-[i386-shield]: https://img.shields.io/badge/i386-yes-green.svg
+[armhf-shield]: https://img.shields.io/badge/armhf-deprecated-yellow.svg
+[armv7-shield]: https://img.shields.io/badge/armv7-deprecated-yellow.svg
+[i386-shield]: https://img.shields.io/badge/i386-deprecated-yellow.svg
 [commits-shield]: https://img.shields.io/github/commit-activity/y/sabuto/hassio-telegraf?style=plastic
 [commits]: https://github.com/sabuto/hassio-telegraf/commits/master
-[travis-shield]: https://img.shields.io/travis/sabuto/hassio-telegraf
+[builder-shield]: https://github.com/sabuto/hassio-telegraf/actions/workflows/builder.yaml/badge.svg
+[builder]: https://github.com/sabuto/hassio-telegraf/actions/workflows/builder.yaml
+[addon-repo]: https://github.com/sabuto/hassio-repo
 [releases-shield]: https://img.shields.io/github/v/release/sabuto/hassio-telegraf
 [releases]: https://github.com/sabuto/hassio-telegraf/releases
 [license-shield]: https://img.shields.io/github/license/sabuto/hassio-telegraf

@@ -1,0 +1,8 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant add-on: Telegraf
+# Runs Telegraf with the configuration rendered by init-telegraf.
+# ==============================================================================
+bashio::log.info "Starting Telegraf..."
+exec telegraf --config /etc/telegraf/telegraf.conf

@@ -1,0 +1,18 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant add-on: Telegraf
+# Renders /etc/telegraf/telegraf.conf from the add-on options.
+# ==============================================================================
+
+# The Docker socket and raw disk access are only granted with protection mode
+# off; fail early with a clear message instead of a confusing plugin error.
+if bashio::config.false 'custom_conf.enabled' && {
+  bashio::config.true 'docker.enabled' \
+    || bashio::config.true 'smart_monitor.enabled'
+}; then
+  bashio::require.unprotected
+fi
+
+bashio::log.info "Rendering Telegraf configuration..."
+exec /usr/local/bin/render-telegraf-config

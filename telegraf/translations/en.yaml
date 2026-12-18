@@ -1,0 +1,143 @@
+---
+configuration:
+  custom_conf:
+    name: Custom configuration
+    description: >-
+      Run Telegraf with your own complete configuration file instead of the
+      one generated from the options below. All other options are ignored
+      while this is enabled.
+    fields:
+      enabled:
+        name: Enabled
+        description: Use the file below instead of the generated configuration.
+      location:
+        name: Location
+        description: Path of a complete telegraf.conf, for example /share/telegraf.conf.
+  hostname:
+    name: Hostname
+    description: >-
+      Value of the "host" tag on every metric. Leave empty to use the
+      system hostname.
+  influxDB:
+    name: InfluxDB 1.x output
+    description: Send metrics to an InfluxDB 1.x server.
+    fields:
+      enabled:
+        name: Enabled
+        description: Write metrics to InfluxDB 1.x.
+      url:
+        name: URL
+        description: InfluxDB URL, for example http://a0d7b954-influxdb:8086.
+      db:
+        name: Database
+        description: Database to write to.
+      retention_policy:
+        name: Retention policy
+        description: Optional retention policy; the database default is used when empty.
+      username:
+        name: Username
+        description: Optional InfluxDB username.
+      password:
+        name: Password
+        description: Optional InfluxDB password.
+  kernel:
+    name: Kernel
+    description: Collect kernel statistics (inputs.kernel).
+    fields:
+      enabled:
+        name: Enabled
+        description: Collect kernel statistics.
+  swap:
+    name: Swap
+    description: Collect swap usage (inputs.swap).
+    fields:
+      enabled:
+        name: Enabled
+        description: Collect swap usage.
+  docker:
+    name: Docker
+    description: >-
+      Collect container metrics from the Docker socket (inputs.docker).
+      Requires protection mode to be disabled.
+    fields:
+      enabled:
+        name: Enabled
+        description: Collect Docker container metrics.
+      timeout:
+        name: Timeout
+        description: Docker API timeout, for example 5s.
+  thermal:
+    name: Thermal zones
+    description: Read every /sys/class/thermal/thermal_zone*/temp file.
+    fields:
+      enabled:
+        name: Enabled
+        description: Collect thermal zone temperatures (millidegrees Celsius).
+  smart_monitor:
+    name: S.M.A.R.T.
+    description: >-
+      Collect disk health and temperatures with smartctl (inputs.smart).
+      Requires protection mode to be disabled.
+    fields:
+      enabled:
+        name: Enabled
+        description: Collect S.M.A.R.T. data.
+      timeout:
+        name: Timeout
+        description: smartctl timeout, for example 30s.
+  ipmi_sensor:
+    name: IPMI sensors
+    description: Query a BMC over the network with ipmitool (inputs.ipmi_sensor).
+    fields:
+      enabled:
+        name: Enabled
+        description: Collect IPMI sensor readings.
+      interval:
+        name: Interval
+        description: How often to query the BMC, for example 30s.
+      timeout:
+        name: Timeout
+        description: ipmitool timeout, for example 20s.
+      server_user_id:
+        name: User
+        description: BMC user name.
+      server_password:
+        name: Password
+        description: BMC password.
+      server_protocol:
+        name: Protocol
+        description: ipmitool interface, usually lan or lanplus.
+      server_ip:
+        name: Address
+        description: BMC IP address or hostname.
+  influxDBv2:
+    name: InfluxDB 2.x output
+    description: Send metrics to an InfluxDB 2.x (or 3.x v2-compatible) server.
+    fields:
+      enabled:
+        name: Enabled
+        description: Write metrics to InfluxDB 2.x.
+      url:
+        name: URL
+        description: InfluxDB URL, for example http://192.168.1.10:8086.
+      organization:
+        name: Organization
+        description: InfluxDB organization.
+      token:
+        name: Token
+        description: InfluxDB API token with write access to the bucket.
+      bucket:
+        name: Bucket
+        description: Bucket to write to.
+  prometheus:
+    name: Prometheus endpoint
+    description: Expose metrics for Prometheus to scrape on port 9273.
+    fields:
+      enabled:
+        name: Enabled
+        description: Serve metrics on port 9273.
+      metrics_path:
+        name: Metrics path
+        description: HTTP path of the endpoint, for example /metrics.
+network:
+  9273/tcp: Prometheus metrics endpoint (only used when the Prometheus output is enabled).
