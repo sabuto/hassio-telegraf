@@ -3,7 +3,7 @@
 # used here (string `map` entries, the legacy `config` folder type). See
 # DOCS.md, "Compatibility", before switching to newer forms.
 name: Telegraf
-version: "2.0.0"
+version: "2.1.0"
 slug: hassio_telegraf
 description: >-
   Collect host, Docker, S.M.A.R.T., IPMI and thermal metrics with Telegraf

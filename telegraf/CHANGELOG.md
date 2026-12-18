@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
-Nothing changes unless you set the new options: without them the generated
-configuration is byte-for-byte the same as in 2.0.0.
+Upgrades in place from 2.0.0 with no action needed. Nothing changes unless
+you set the new options: without them the generated configuration is
+byte-for-byte the same as in 2.0.0.
 
 ### Added
 
