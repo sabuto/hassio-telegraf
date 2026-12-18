@@ -128,6 +128,10 @@ directories, so names such as `IF-MIB::ifTable` then work in an
     oid = "IF-MIB::ifTable"
 ```
 
+This works with Telegraf's default `netsnmp` translator. A `custom_conf`
+that sets `snmp_translator = "gosmi"` in `[agent]` must instead list the
+folder in the input's `path` option (`path = ["/share/snmp/mibs"]`).
+
 ### `hostname`
 
 Sets the `host` tag on every metric. Leave it empty to use the system
@@ -190,7 +194,8 @@ wildcard (for example an unclosed `[` or `{`).
 
 ### Outputs
 
-Enable at least one of:
+Enable at least one of the following, unless an `extra_conf` or
+`custom_conf` file provides an output:
 
 - `influxDB`: InfluxDB 1.x. `retention_policy`, `username` and `password`
   are optional and left out of the configuration when empty. Telegraf

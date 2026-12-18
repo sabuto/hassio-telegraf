@@ -214,6 +214,22 @@ check "sensors: no [[inputs.sensors]] without hwmon chips" \
   bash -c '[[ -s "$1" ]] && ! grep -q "^\[\[inputs.sensors\]\]" "$1"' _ "${WORK}/hwmon-empty.conf"
 check "sensors: [[inputs.sensors]] rendered with a hwmon chip" grep -q '^\[\[inputs.sensors\]\]' "${WORK}/hwmon-chip.conf"
 
+# extra_conf is used byte for byte: with a file named "e.conf<newline>" (the
+# only output) next to "e.conf" (a conflicting [agent]), the first must load.
+# shellcheck disable=SC2016 # runs in the container.
+if in_image "${HERE}/fixtures/defaults.json" '
+    set -e
+    printf "[[outputs.discard]]\n" >"/tmp/e.conf
+"
+    printf "[agent]\n" >/tmp/e.conf
+    jq ".influxDB.enabled = false | .extra_conf = \"/tmp/e.conf\n\"" /data/options.json >/tmp/options.json
+    TELEGRAF_OPTIONS=/tmp/options.json render-telegraf-config 2>&1
+    grep -qx "\[\[outputs.discard\]\]" /etc/telegraf/telegraf.conf' >"${WORK}/extra-nl.log" 2>&1; then
+  pass "extra_conf: path ending in a newline loads that exact file"
+else
+  fail "extra_conf: path ending in a newline"; cat "${WORK}/extra-nl.log"
+fi
+
 # SNMP: MIBs copied to /share/snmp/mibs resolve, next to net-snmp's defaults.
 mib="$(in_image "${HERE}/fixtures/defaults.json" \
   'snmptranslate -On -m ADDON-TEST-MIB ADDON-TEST-MIB::addonTest 2>/dev/null' || true)"

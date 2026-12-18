@@ -186,7 +186,8 @@ EOF
 # `telegraf config check` accepts a configuration without outputs, which the
 # agent then refuses to run, so look for one in extra_conf ourselves.
 extra_has_output() {
-  [[ -n "${EXTRA}" ]] && grep -qE '^[[:space:]]*\[\[[[:space:]]*outputs\.' "${EXTRA}"
+  [[ -n "${EXTRA}" ]] \
+    && grep -qE "^[[:space:]]*\\[\\[[[:space:]]*(outputs|\"outputs\"|'outputs')[[:space:]]*\\." -- "${EXTRA}"
 }
 
 render_outputs() {
@@ -332,8 +333,10 @@ check_label_patterns() {
   done
 }
 
-# Prints the file path at a dotted option path ("" when unset) after checking
-# that the file can be read. The path is taken byte for byte, newlines included.
+# readable_file <option> <variable>: sets <variable> to the file path at a
+# dotted option path ("" when unset) after checking that the file can be read.
+# The path is kept byte for byte, trailing newlines included, so it is
+# returned through a variable rather than $(...).
 readable_file() {
   local path
   reject_nul "$1"
@@ -342,7 +345,7 @@ readable_file() {
   path="${path%.}"
   [[ -z "${path}" || (-f "${path}" && -r "${path}") ]] \
     || die "$1 file ${path} does not exist or is not readable"
-  printf '%s' "${path}"
+  printf -v "$2" '%s' "${path}"
 }
 
 check_config() {
@@ -368,7 +371,7 @@ main() {
 
   if enabled custom_conf.enabled; then
     local custom
-    custom="$(readable_file custom_conf.location)"
+    readable_file custom_conf.location custom
     [[ -n "${custom}" ]] || die "custom_conf is enabled but custom_conf.location is empty"
     log "Using custom configuration ${custom}; all other options are ignored"
     cat <"${custom}" >"${tmp}"
@@ -376,7 +379,7 @@ main() {
     reject_bad_interval
     reject_unrepresentable
     check_label_patterns
-    EXTRA="$(readable_file extra_conf)"
+    readable_file extra_conf EXTRA
     {
       render_agent
       render_default_inputs
