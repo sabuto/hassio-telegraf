@@ -158,6 +158,23 @@ check "thermal: thermal_zone0 reported as 42000" grep -q '^> thermal_zone0,.*val
 check "thermal: thermal_zone1 reported as 51000" grep -q '^> thermal_zone1,.*value=51000i' "${WORK}/thermal.out"
 check "disk: reports the /data mount" grep -q '^> disk,.*path=/data ' "${WORK}/thermal.out"
 
+# Sensors: the input is only rendered when the machine has hwmon chips.
+mkdir -p "${WORK}/hwmon-empty" "${WORK}/hwmon-chip/hwmon0"
+for case in empty chip; do
+  "${DOCKER[@]}" run --rm \
+    -v "${WORK}/data:/data" \
+    -v "${WORK}/hwmon-${case}:/fake-hwmon:ro" -e TELEGRAF_HWMON_ROOT=/fake-hwmon \
+    --entrypoint /bin/bash "${IMAGE}" -c 'render-telegraf-config >/dev/null 2>&1; cat /etc/telegraf/telegraf.conf' \
+    >"${WORK}/hwmon-${case}.conf" || true
+done
+check "sensors: no [[inputs.sensors]] without hwmon chips" \
+  bash -c '[[ -s "$1" ]] && ! grep -q "^\[\[inputs.sensors\]\]" "$1"' _ "${WORK}/hwmon-empty.conf"
+check "sensors: [[inputs.sensors]] rendered with a hwmon chip" grep -q '^\[\[inputs.sensors\]\]' "${WORK}/hwmon-chip.conf"
+
+# Supervisor mounts the host's /run/udev only when the add-on asks for it, and
+# diskio needs it to resolve disk names.
+check "config.yaml: udev: true" grep -qx 'udev: true' "${HERE}/../telegraf/config.yaml"
+
 # A 1.x metrics_path with characters Go's router treats as syntax (space,
 # braces, percent) is still served at that literal path, as Telegraf 1.26 did.
 # shellcheck disable=SC2016 # $1 belongs to bash in the container.
