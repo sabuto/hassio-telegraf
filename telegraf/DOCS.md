@@ -33,6 +33,7 @@ enable the **Watchdog** toggle if you want the Supervisor to restart it.
 custom_conf:
   enabled: false
   location: /share/telegraf.conf
+extra_conf: /share/telegraf-extra.conf   # optional
 hostname: ""
 interval: 10s
 influxDB:
@@ -42,6 +43,7 @@ influxDB:
   retention_policy: autogen   # optional
   username: telegraf          # optional
   password: secret            # optional
+  skip_database_creation: false  # optional
 kernel:
   enabled: true
 swap:
@@ -85,6 +87,46 @@ it is checked with `telegraf config check` on every start.
 Telegraf replaces `${VAR}` and `$VAR` with environment variables before it
 parses the file; write `$$` for a literal `$`. If your file was written for
 Telegraf 1.26 (add-on 1.x), see the CHANGELOG for the upgrade notes.
+
+### `extra_conf`
+
+Optional. The path of a file of extra Telegraf sections (inputs, outputs,
+processors) that is appended, unchanged, to the generated configuration.
+Use it to add a plugin the options do not cover while keeping everything
+else generated from the options. Put the file in `/share` (for example
+`/share/telegraf-extra.conf`, reachable from the **Samba** or **File
+editor** add-ons) or any other folder `custom_conf` can read.
+
+```toml
+[[inputs.ping]]
+  urls = ["192.168.1.1"]
+  method = "native"
+```
+
+Do not repeat `[agent]` or `[global_tags]`: the generated configuration
+already has them, and Telegraf rejects the duplicate. The combined file is
+checked with `telegraf config check` on every start, and environment
+variables are substituted as in `custom_conf`. If the file adds an output,
+the built-in outputs may all be off. `extra_conf` is ignored while
+`custom_conf` is enabled.
+
+#### SNMP MIBs
+
+The image ships net-snmp and its own MIBs but not the standard ones such as
+`IF-MIB` (Debian cannot redistribute them). Copy the MIB files your devices
+need, including the ones they import (`SNMPv2-SMI`, `SNMPv2-TC`, ...), into
+`/share/snmp/mibs`. The SNMP input looks there in addition to the default
+directories, so names such as `IF-MIB::ifTable` then work in an
+`extra_conf` or `custom_conf`:
+
+```toml
+[[inputs.snmp]]
+  agents = ["udp://192.168.1.1:161"]
+  community = "public"
+
+  [[inputs.snmp.table]]
+    oid = "IF-MIB::ifTable"
+```
 
 ### `hostname`
 
@@ -151,7 +193,10 @@ wildcard (for example an unclosed `[` or `{`).
 Enable at least one of:
 
 - `influxDB`: InfluxDB 1.x. `retention_policy`, `username` and `password`
-  are optional and left out of the configuration when empty.
+  are optional and left out of the configuration when empty. Telegraf
+  tries to create the database on start; if the user may write to it but
+  not create it (the log shows `database "…" creation failed: 403
+  Forbidden`), set `skip_database_creation: true`.
 - `influxDBv2`: InfluxDB 2.x (or a v2-compatible API).
 - `prometheus`: serves metrics on port `9273` at `metrics_path`. The add-on
   uses the host network, so scrape `http://<home-assistant-host>:9273/metrics`.

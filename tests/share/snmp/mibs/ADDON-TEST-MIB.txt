@@ -1,0 +1,4 @@
+ADDON-TEST-MIB DEFINITIONS ::= BEGIN
+-- Resolvable only from /share/snmp/mibs; used by tests/run-tests.sh.
+addonTest OBJECT IDENTIFIER ::= { iso 3 6 1 4 1 99999 }
+END

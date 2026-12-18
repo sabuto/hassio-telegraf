@@ -214,6 +214,11 @@ check "sensors: no [[inputs.sensors]] without hwmon chips" \
   bash -c '[[ -s "$1" ]] && ! grep -q "^\[\[inputs.sensors\]\]" "$1"' _ "${WORK}/hwmon-empty.conf"
 check "sensors: [[inputs.sensors]] rendered with a hwmon chip" grep -q '^\[\[inputs.sensors\]\]' "${WORK}/hwmon-chip.conf"
 
+# SNMP: MIBs copied to /share/snmp/mibs resolve, next to net-snmp's defaults.
+mib="$(in_image "${HERE}/fixtures/defaults.json" \
+  'snmptranslate -On -m ADDON-TEST-MIB ADDON-TEST-MIB::addonTest 2>/dev/null' || true)"
+check "snmp: MIB in /share/snmp/mibs resolves (got ${mib})" test "${mib}" = .1.3.6.1.4.1.99999
+
 # Supervisor mounts the host's /run/udev only when the add-on asks for it, and
 # diskio needs it to resolve disk names.
 check "config.yaml: udev: true" grep -qx 'udev: true' "${HERE}/../telegraf/config.yaml"

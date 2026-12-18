@@ -17,6 +17,15 @@ configuration is byte-for-byte the same as in 2.0.0.
   `label_exclude: ["*"]` to drop every label tag; `container_name`,
   `container_image` and the other built-in tags stay. Based on #46 by
   @jmqcmf.
+- `influxDB.skip_database_creation` (optional) stops Telegraf from trying
+  to create the InfluxDB 1.x database, so a user without admin rights no
+  longer logs `creation failed: 403 Forbidden` on every start. Fixes #52.
+- `extra_conf` (optional) appends a file of your own Telegraf sections to
+  the generated configuration, so you can add one plugin without
+  maintaining a complete `custom_conf`. Fixes #43.
+- The SNMP input finds MIB files placed in `/share/snmp/mibs`, so tables
+  such as `IF-MIB::ifTable` can be used once their MIBs are copied there.
+  Fixes #27.
 
 ## 2.0.0
 
