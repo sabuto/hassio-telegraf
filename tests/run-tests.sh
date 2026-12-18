@@ -141,6 +141,48 @@ server_protocol "a\u0000b"
 server_ip "a\u0000b"
 EOF
 
+# interval: Telegraf's config check passes a zero or negative interval,
+# then the agent exits; the add-on refuses it first.
+while read -r value; do
+  # shellcheck disable=SC2016 # $1 belongs to bash in the container.
+  if in_image "${HERE}/fixtures/defaults.json" '
+      jq ".interval = $1" /data/options.json >/tmp/options.json &&
+      TELEGRAF_OPTIONS=/tmp/options.json render-telegraf-config' \
+      bash "${value}" >"${WORK}/interval.log" 2>&1; then
+    fail "interval: accepted ${value}"
+  elif grep -qF "ERROR: interval " "${WORK}/interval.log"; then
+    pass "interval: refused ${value}"
+  else
+    fail "interval: wrong error for ${value}"; cat "${WORK}/interval.log"
+  fi
+done <<'EOF'
+"-5s"
+"0"
+"0h0m0s"
+"0.0000000001s"
+"0d"
+"10 s"
+"abc"
+EOF
+
+# Installs that never set interval (absent or empty) render exactly the
+# shipped default, 10s.
+# shellcheck disable=SC2016 # jq programs, not shell.
+if in_image "${HERE}/fixtures/defaults.json" '
+    set -e
+    render-telegraf-config 2>/dev/null
+    want="$(sha256sum </etc/telegraf/telegraf.conf)"
+    grep -qx "  interval = \"10s\"" /etc/telegraf/telegraf.conf
+    for change in "del(.interval)" ".interval = \"\""; do
+      jq "${change}" /data/options.json >/tmp/options.json
+      TELEGRAF_OPTIONS=/tmp/options.json render-telegraf-config 2>/dev/null
+      [[ "$(sha256sum </etc/telegraf/telegraf.conf)" == "${want}" ]] || { echo "differs: ${change}"; exit 1; }
+    done' >"${WORK}/unset.log" 2>&1; then
+  pass "interval: unset or empty renders the 10s default byte-identically"
+else
+  fail "interval: unset interval changes the config"; cat "${WORK}/unset.log"
+fi
+
 # Thermal zones: one [[inputs.file]] per zone that has a temp file.
 mkdir -p "${WORK}/thermal/thermal_zone0" "${WORK}/thermal/thermal_zone1" "${WORK}/thermal/cooling_device0"
 echo 42000 >"${WORK}/thermal/thermal_zone0/temp"

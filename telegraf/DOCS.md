@@ -34,6 +34,7 @@ custom_conf:
   enabled: false
   location: /share/telegraf.conf
 hostname: ""
+interval: 10s
 influxDB:
   enabled: true
   url: http://a0d7b954-influxdb:8086
@@ -48,6 +49,8 @@ swap:
 docker:
   enabled: false
   timeout: 5s
+  label_include: []           # optional
+  label_exclude: []           # optional
 thermal:
   enabled: false
 smart_monitor:
@@ -88,6 +91,14 @@ Telegraf 1.26 (add-on 1.x), see the CHANGELOG for the upgrade notes.
 Sets the `host` tag on every metric. Leave it empty to use the system
 hostname.
 
+### `interval`
+
+How often Telegraf collects every input (its `[agent] interval`), as a
+duration with a unit: `10s` (the default), `1m`, `1m30s`, `500ms`, `1d`.
+Empty means `10s`.
+Values without a unit (`30`) and zero are refused. Outputs still flush
+every 10 seconds, and `ipmi_sensor` keeps its own `interval`.
+
 ### Inputs
 
 Always collected (the same set as the 1.x add-on): `cpu`, `disk` (the
@@ -107,6 +118,33 @@ hardware sensors (`/sys/class/hwmon` is not empty).
 
 Note the key is `ipmi_sensor` (older versions of this README wrongly said
 `impi_sensor`).
+
+#### Docker container labels
+
+Telegraf adds each container's Docker labels as tags on its `docker_container_*`
+metrics. Home Assistant's own containers carry many labels (`io.hass.*`,
+`org.opencontainers.image.*`), and each one becomes a tag in your database.
+Two optional lists, both empty by default (every label is added), narrow
+this down. Both accept wildcards (`*`, `?`, `[abc]`, `{a,b}`):
+
+- `label_include`: only labels matching one of these patterns are added.
+- `label_exclude`: labels matching one of these patterns are never added.
+  `["*"]` adds no labels at all.
+
+```yaml
+docker:
+  enabled: true
+  timeout: 5s
+  label_exclude:
+    - io.hass.*
+    - org.opencontainers.*
+```
+
+These lists filter labels only. The tags Telegraf always sets
+(`engine_host`, `server_version`, `container_name`, `container_image`,
+`container_version`, `container_status`) are kept either way. Empty entries
+are ignored, and the add-on refuses to start if a pattern is not a valid
+wildcard (for example an unclosed `[` or `{`).
 
 ### Outputs
 

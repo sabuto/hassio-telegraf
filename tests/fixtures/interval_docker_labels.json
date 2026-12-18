@@ -1,0 +1,58 @@
+{
+  "custom_conf": {
+    "enabled": false,
+    "location": "/share/telegraf.conf"
+  },
+  "hostname": "test",
+  "interval": "1m30s",
+  "influxDB": {
+    "enabled": true,
+    "url": "http://a0d7b954-influxdb:8086",
+    "db": "telegraf"
+  },
+  "kernel": {
+    "enabled": true
+  },
+  "swap": {
+    "enabled": true
+  },
+  "docker": {
+    "enabled": true,
+    "timeout": "5s",
+    "label_include": [
+      "com.docker.compose.*",
+      "a$b \"q\""
+    ],
+    "label_exclude": [
+      "io.hass.*",
+      ""
+    ]
+  },
+  "thermal": {
+    "enabled": true
+  },
+  "smart_monitor": {
+    "enabled": true,
+    "timeout": "30s"
+  },
+  "ipmi_sensor": {
+    "enabled": false,
+    "interval": "30s",
+    "timeout": "20s",
+    "server_user_id": "user",
+    "server_password": "password",
+    "server_protocol": "lan",
+    "server_ip": "192.168.1.2"
+  },
+  "influxDBv2": {
+    "enabled": true,
+    "url": "http://127.0.0.1:9999",
+    "organization": "org",
+    "token": "t",
+    "bucket": "b"
+  },
+  "prometheus": {
+    "enabled": true,
+    "metrics_path": "/metrics"
+  }
+}

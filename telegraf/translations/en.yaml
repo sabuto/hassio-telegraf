@@ -18,6 +18,11 @@ configuration:
     description: >-
       Value of the "host" tag on every metric. Leave empty to use the
       system hostname.
+  interval:
+    name: Collection interval
+    description: >-
+      How often every input is collected, for example 10s, 1m or 500ms.
+      Empty means 10s. IPMI keeps its own interval.
   influxDB:
     name: InfluxDB 1.x output
     description: Send metrics to an InfluxDB 1.x server.
@@ -66,6 +71,17 @@ configuration:
       timeout:
         name: Timeout
         description: Docker API timeout, for example 5s.
+      label_include:
+        name: Container labels to include
+        description: >-
+          Container labels to add as tags, for example com.docker.compose.*
+          (wildcards allowed). Empty adds every label.
+      label_exclude:
+        name: Container labels to exclude
+        description: >-
+          Container labels never added as tags, for example io.hass.* or *
+          for none. Does not affect container_name, container_image and the
+          other tags Telegraf always adds.
   thermal:
     name: Thermal zones
     description: Read every /sys/class/thermal/thermal_zone*/temp file.

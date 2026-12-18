@@ -4,6 +4,7 @@
     "location": "/share/telegraf.conf"
   },
   "hostname": "test",
+  "interval": "10s",
   "influxDB": {
     "enabled": true,
     "url": "http://a0d7b954-influxdb:8086",

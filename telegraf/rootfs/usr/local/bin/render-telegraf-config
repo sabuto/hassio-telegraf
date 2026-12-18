@@ -24,10 +24,12 @@ readonly HWMON_ROOT="${TELEGRAF_HWMON_ROOT:-/sys/class/hwmon}"
 # jq helpers shared by every query below.
 # shellcheck disable=SC2016 # jq source, not shell
 
-#   opt(path): option value at a dotted path, "" when absent or null
-#   toml:      encode a value as a TOML basic string, escaping "$" for Telegraf
+#   opt(path):     option value at a dotted path, "" when absent or null
+#   strlist(path): the nonempty strings of a list option, [] when absent
+#   toml:          encode a value as a TOML basic string, escaping "$" for Telegraf
 readonly JQ_LIB='
   def opt($p): getpath($p | split(".")) // "";
+  def strlist($p): [opt($p) | arrays | .[] | tostring | select(length > 0)];
   def toml: tostring | tojson | gsub("\\$"; "$$");
 '
 
@@ -39,6 +41,9 @@ str() { jq -r --arg p "$1" "${JQ_LIB} opt(\$p) | toml" "${OPTIONS}"; }
 
 # Prints a literal value as a quoted TOML string.
 quote() { jq -rn --arg v "$1" "${JQ_LIB} \$v | toml"; }
+
+# Prints a list option as the items of a TOML array of strings.
+list() { jq -r --arg p "$1" "${JQ_LIB} strlist(\$p) | map(toml) | join(\", \")" "${OPTIONS}"; }
 
 enabled() { jq -e --arg p "$1" "${JQ_LIB} opt(\$p) == true" "${OPTIONS}" >/dev/null; }
 
@@ -57,7 +62,7 @@ render_agent() {
   flush_interval = "10s"
 
 [agent]
-  interval = "10s"
+  interval = $(if has_value interval; then str interval; else quote 10s; fi)
   round_interval = true
   metric_batch_size = 1000
   metric_buffer_limit = 10000
@@ -124,12 +129,17 @@ render_optional_inputs() {
   fi
 
   if enabled docker.enabled; then
-    cat <<EOF
-[[inputs.docker]]
-  endpoint = "unix:///var/run/docker.sock"
-  timeout = $(str docker.timeout)
-
-EOF
+    local field labels
+    printf '[[inputs.docker]]\n'
+    printf '  endpoint = "unix:///var/run/docker.sock"\n'
+    printf '  timeout = %s\n' "$(str docker.timeout)"
+    for field in include exclude; do
+      labels="$(list "docker.label_${field}")"
+      if [[ -n "${labels}" ]]; then
+        printf '  docker_label_%s = [%s]\n' "${field}" "${labels}"
+      fi
+    done
+    printf '\n'
   fi
 
   if enabled smart_monitor.enabled; then
@@ -243,6 +253,23 @@ reject_nul() {
 # Go's \w in Telegraf's @{store:key} pattern is ASCII-only. jq's is Unicode.
 readonly SECRET_FIELDS=(influxDB.username influxDB.password influxDBv2.token)
 
+# Telegraf accepts a zero or negative interval in `config check`, then exits.
+reject_bad_interval() {
+  local problem
+  problem="$(jq -r "${JQ_LIB}"'
+    opt("interval") | tostring
+    | if . == "" then empty
+      elif test("^(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d))+$") | not then
+        "must be a duration with a unit, such as 10s, 1m or 500ms."
+      elif [scan("([0-9.]+)(ns|us|µs|μs|ms|s|m|h|d)")
+            | (.[0] | tonumber) * {"ns": 1, "us": 1e3, "µs": 1e3, "μs": 1e3,
+                "ms": 1e6, "s": 1e9, "m": 6e10, "h": 3.6e12, "d": 8.64e13}[.[1]]]
+           | add < 1 then
+        "must be longer than zero."
+      else empty end' "${OPTIONS}")"
+  [[ -z "${problem}" ]] || die "interval ${problem}"
+}
+
 reject_unrepresentable() {
   local field
   for field in "${SECRET_FIELDS[@]}"; do
@@ -273,6 +300,25 @@ reject_unrepresentable() {
         "server_ip must not contain \"@\" or \")\". Telegraf uses these to split the server address."
       else empty end' "${OPTIONS}")"
   [[ -z "${problem}" ]] || die "ipmi_sensor.${problem}"
+}
+
+# Telegraf compiles the docker label globs only when the plugin starts, after
+# `config check`. namepass uses the same glob compiler and is checked at load.
+check_label_patterns() {
+  [[ "${TELEGRAF_SKIP_CHECK:-0}" == "1" ]] && return 0
+  enabled docker.enabled || return 0
+  local field labels probe result
+  for field in docker.label_include docker.label_exclude; do
+    labels="$(list "${field}")"
+    [[ -n "${labels}" ]] || continue
+    probe="$(mktemp)"
+    printf '[[inputs.mem]]\n  namepass = [%s]\n[[outputs.discard]]\n' "${labels}" >"${probe}"
+    if ! result="$(telegraf config check --strict-env-handling --config "${probe}" 2>&1)"; then
+      rm -f "${probe}"
+      die "${field} contains an invalid pattern: $(grep -o 'glob: .*' <<<"${result}" || printf '%s' "${result}")"
+    fi
+    rm -f "${probe}"
+  done
 }
 
 check_config() {
@@ -307,7 +353,9 @@ main() {
     log "Using custom configuration ${custom}; all other options are ignored"
     cat <"${custom}" >"${tmp}"
   else
+    reject_bad_interval
     reject_unrepresentable
+    check_label_patterns
     {
       render_agent
       render_default_inputs
