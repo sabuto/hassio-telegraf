@@ -27,6 +27,32 @@ and the log says why. If Telegraf itself exits with an error after starting
 (for example an output port that is already in use), the add-on stops too;
 enable the **Watchdog** toggle if you want the Supervisor to restart it.
 
+### Adding your own Telegraf configuration
+
+The options cover common metrics. To use a plugin they do not cover, write
+the Telegraf TOML in a file and point the add-on at it, in one of two ways:
+
+| You want to | Use | Effect |
+| --- | --- | --- |
+| Keep the options and add a few plugins | [`extra_conf`](#extra_conf) | The file is appended to the configuration generated from the options. |
+| Write the whole configuration yourself | [`custom_conf`](#custom_conf) | The file replaces the generated configuration. Every other option, `extra_conf` included, is ignored. |
+
+Start with `extra_conf` unless you need to change `[agent]` settings that
+the options do not expose.
+
+Put the file in the `share` folder. The **Samba** add-on shows it as the
+`share` share, and the **Studio Code Server** add-on shows it as `/share`.
+In the option, write the path as the add-on sees it, for example
+`/share/telegraf-extra.conf`, not `/config/share/...`. The add-on can also
+read files in `/config`, `/ssl` and `/backup`.
+
+Edits to the file take effect when you restart the add-on. The log shows
+which configuration was loaded:
+
+- `Generated the configuration from the add-on options`
+- `Appended /share/telegraf-extra.conf to the generated configuration`
+- `Using custom configuration /share/telegraf.conf; all other options are ignored`
+
 ## Options
 
 ```yaml
