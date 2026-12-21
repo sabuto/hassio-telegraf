@@ -267,7 +267,7 @@ jobs:
           dest="secondary/telegraf"
           mkdir -p "${dest}/translations"
           cp -v "${src}/config.yaml" "${src}/DOCS.md" "${src}/CHANGELOG.md" \
-            "${src}/README.md" "${dest}/"
+            "${src}/README.md" "${src}/icon.png" "${src}/logo.png" "${dest}/"
           cp -v "${src}/translations/en.yaml" "${dest}/translations/en.yaml"
           # The Supervisor reads whichever config.* it finds first, so the
           # old config.json must go in the same commit that adds config.yaml.
