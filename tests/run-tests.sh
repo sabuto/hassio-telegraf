@@ -243,7 +243,7 @@ check "log: custom_conf start names the file" grep -qF \
   "Using custom configuration /share/telegraf.conf" "${WORK}/source-custom_conf.log"
 # shellcheck disable=SC2016 # $1 belongs to bash -c.
 check "log: custom_conf without extra_conf does not mention it" \
-  bash -c '! grep -qF extra_conf "$1"' _ "${WORK}/source-custom_conf.log"
+  bash -c '[[ -s "$1" ]] && ! grep -qF extra_conf "$1"' _ "${WORK}/source-custom_conf.log"
 check "log: custom_conf start says extra_conf is ignored" grep -qF \
   "extra_conf is ignored while custom_conf is enabled" "${WORK}/source-custom_conf_ignores_extra.log"
 # SNMP: MIBs copied to /share/snmp/mibs resolve, next to net-snmp's defaults.
