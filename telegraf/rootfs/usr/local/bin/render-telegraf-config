@@ -374,6 +374,7 @@ main() {
     readable_file custom_conf.location custom
     [[ -n "${custom}" ]] || die "custom_conf is enabled but custom_conf.location is empty"
     log "Using custom configuration ${custom}; all other options are ignored"
+    ! has_value extra_conf || log "extra_conf is ignored while custom_conf is enabled"
     cat <"${custom}" >"${tmp}"
   else
     reject_bad_interval
@@ -390,6 +391,7 @@ main() {
         cat <"${EXTRA}"
       fi
     } >"${tmp}"
+    log "Generated the configuration from the add-on options"
     [[ -z "${EXTRA}" ]] || log "Appended ${EXTRA} to the generated configuration"
   fi
 

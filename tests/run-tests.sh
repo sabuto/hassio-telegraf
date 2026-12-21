@@ -230,6 +230,22 @@ else
   fail "extra_conf: path ending in a newline"; cat "${WORK}/extra-nl.log"
 fi
 
+# The log names the configuration source, so users can tell which one loaded.
+for fixture in defaults extra_conf custom_conf custom_conf_ignores_extra; do
+  in_image "${HERE}/fixtures/${fixture}.json" 'render-telegraf-config 2>&1 >/dev/null' \
+    >"${WORK}/source-${fixture}.log" || true
+done
+check "log: options-only start says the config is generated" grep -qF \
+  "Generated the configuration from the add-on options" "${WORK}/source-defaults.log"
+check "log: extra_conf start names the appended file" grep -qF \
+  "Appended /share/extra.conf to the generated configuration" "${WORK}/source-extra_conf.log"
+check "log: custom_conf start names the file" grep -qF \
+  "Using custom configuration /share/telegraf.conf" "${WORK}/source-custom_conf.log"
+# shellcheck disable=SC2016 # $1 belongs to bash -c.
+check "log: custom_conf without extra_conf does not mention it" \
+  bash -c '[[ -s "$1" ]] && ! grep -qF extra_conf "$1"' _ "${WORK}/source-custom_conf.log"
+check "log: custom_conf start says extra_conf is ignored" grep -qF \
+  "extra_conf is ignored while custom_conf is enabled" "${WORK}/source-custom_conf_ignores_extra.log"
 # SNMP: MIBs copied to /share/snmp/mibs resolve, next to net-snmp's defaults.
 mib="$(in_image "${HERE}/fixtures/defaults.json" \
   'snmptranslate -On -m ADDON-TEST-MIB ADDON-TEST-MIB::addonTest 2>/dev/null' || true)"

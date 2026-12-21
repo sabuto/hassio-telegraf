@@ -27,6 +27,37 @@ and the log says why. If Telegraf itself exits with an error after starting
 (for example an output port that is already in use), the add-on stops too;
 enable the **Watchdog** toggle if you want the Supervisor to restart it.
 
+### Adding your own Telegraf configuration
+
+The options cover common metrics. To use a plugin they do not cover, write
+the Telegraf TOML in a file and point the add-on at it, in one of two ways:
+
+| You want to | Use | Effect |
+| --- | --- | --- |
+| Keep the options and add a few plugins | [`extra_conf`](#extra_conf) | The file is appended to the configuration generated from the options. |
+| Write the whole configuration yourself | [`custom_conf`](#custom_conf) | The file replaces the generated configuration. Every other option, `extra_conf` included, is ignored. |
+
+Start with `extra_conf` unless you need to change `[agent]` or
+`[global_tags]` settings the options do not expose, or drop the default
+inputs.
+
+Put the file in the `share` folder. The **Samba share** add-on shows it as
+the `share` share, and the **Studio Code Server** add-on shows it as
+`/share`.
+In the option, write the path as the add-on sees it, for example
+`/share/telegraf-extra.conf`, not `/config/share/...`. The add-on can also
+read files in `/config`, `/ssl` and `/backup`.
+
+Edits to the file take effect when you restart the add-on. The log shows
+which configuration was loaded with lines such as:
+
+- `Generated the configuration from the add-on options`, followed by
+  `Appended /share/telegraf-extra.conf to the generated configuration` when
+  `extra_conf` is set.
+- `Using custom configuration /share/telegraf.conf; all other options are ignored`,
+  followed by `extra_conf is ignored while custom_conf is enabled` when
+  both are set.
+
 ## Options
 
 ```yaml
@@ -94,8 +125,8 @@ Optional. The path of a file of extra Telegraf sections (inputs, outputs,
 processors) that is appended, unchanged, to the generated configuration.
 Use it to add a plugin the options do not cover while keeping everything
 else generated from the options. Put the file in `/share` (for example
-`/share/telegraf-extra.conf`, reachable from the **Samba** or **File
-editor** add-ons) or any other folder `custom_conf` can read.
+`/share/telegraf-extra.conf`, reachable from the **Samba share** or
+**Studio Code Server** add-ons) or any other folder `custom_conf` can read.
 
 ```toml
 [[inputs.ping]]
