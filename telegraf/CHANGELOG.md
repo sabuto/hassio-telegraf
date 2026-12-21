@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.1.1
+
+Upgrades in place from 2.1.0 with no action needed. The generated
+configuration is byte-for-byte the same as in 2.1.0.
 
 ### Added
 
